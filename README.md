@@ -226,6 +226,7 @@ PygameFishmanTown/
 │   ├── tilemap.py          地形、建筑、碰撞、BFS 可达性检查
 │   ├── sprites.py          玩家/NPC：移动、朝向、动画、脚底碰撞盒
 │   ├── camera.py           摄像机跟随与边界钳制
+│   ├── platform_input.py   Windows 输入法处理，防止按键被吃掉
 │   ├── ui.py               HUD、对话框、打字机、对话记录
 │   └── world.py            把地图、角色、摄像机、UI、引擎组装起来
 ├── tests/
@@ -360,6 +361,24 @@ Windows 常见字体位置：`C:\Windows\Fonts\msyh.ttc`。
 先按 `F3` 打开调试层，红色是建筑/船/石头的碰撞盒，绿色是玩家的脚底盒。
 只有脚底那一小块参与碰撞，上半身可以叠在物体后面。
 如果某条路真的堵了，去 `game/tilemap.py` 调整树/栅栏位置，然后跑地图测试。
+
+### 8. 按 WASD / E / H 没反应，像死机，要按两次 Esc 才退出
+
+这是**中文输入法**在吃按键，不是游戏卡死：
+
+- 字母键被输入法拿去做拼音候选；
+- 方向键被拿去选词；
+- 第一次 `Esc` 只是取消输入法，第二次 `Esc` 才到游戏；
+- `F3` 这类功能键通常不被输入法拦截，所以有时按 `F3` 又"好了"。
+
+游戏启动时已经会自动处理：
+
+- `pygame.key.stop_text_input()` 关闭 SDL 文本输入；
+- Windows 下用 `ImmAssociateContext(hwnd, NULL)` 把输入法从游戏窗口摘掉；
+- 窗口重新获得焦点时会再摘一次。
+
+如果仍然遇到，按一下 `Shift` 切到英文输入，或者用鼠标点一下游戏窗口再试。
+相关代码在 `game/platform_input.py`。
 
 ---
 

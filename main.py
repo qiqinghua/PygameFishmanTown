@@ -27,6 +27,8 @@ import sys
 
 # 让 pygame 不要在控制台打印它的欢迎语，输出更干净。
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
+# 不显示输入法的候选框。必须在 pygame 初始化之前设置。
+os.environ.setdefault("SDL_IME_SHOW_UI", "0")
 
 
 def parse_args() -> argparse.Namespace:
@@ -65,12 +67,16 @@ def main() -> int:
     # 这样上面的环境变量（尤其是 SDL_VIDEODRIVER）才会生效。
     import pygame
 
+    from game.platform_input import detach_ime, prepare_input
     from game.world import World
     from settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH
 
     pygame.init()
     pygame.display.set_caption("渔夫小镇 · Pygame 本地版")
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+    # 关闭 SDL 文本输入并摘掉 Windows 输入法：
+    # 否则中文输入法会截走 WASD/E/H，看起来像游戏死机。
+    ime_detached = prepare_input()
     clock = pygame.time.Clock()
 
     world = World()
@@ -88,6 +94,8 @@ def main() -> int:
     print("=" * 56)
     print("渔夫小镇 · Pygame 本地版")
     print(f"对话后端：{world.engine.status_text}")
+    if ime_detached:
+        print("输入法：已从游戏窗口分离（Windows）")
     print("WASD/方向键移动，E/空格交谈，H 看记录，F3 调试，Esc 退出")
     print("=" * 56)
 
@@ -98,6 +106,10 @@ def main() -> int:
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
 
         for event in pygame.event.get():
+            # 切回游戏窗口时，SDL 可能又把输入法挂回来，再摘一次。
+            if event.type == pygame.WINDOWFOCUSGAINED:
+                detach_ime()
+                continue
             if world.handle_event(event) == "quit":
                 running = False
                 break
