@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# 虚拟环境
+.venv/
+venv/
+
+# 本地运行状态（API 冷却、对话日志）
+.cache/
+logs/*.jsonl
+
+# 编辑器
+.vscode/
+.idea/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 截图（如果你想保留，可以删掉这一行）
+screenshots/
