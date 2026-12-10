@@ -380,6 +380,10 @@ Windows 常见字体位置：`C:\Windows\Fonts\msyh.ttc`。
 如果仍然遇到，按一下 `Shift` 切到英文输入，或者用鼠标点一下游戏窗口再试。
 相关代码在 `game/platform_input.py`。
 
+> **以后要加中文输入框会不会受影响？** 不会。输入法是"按需开关"的：
+> 打开输入框时调用 `enable_ime()` 把它放回来，关闭时调用 `disable_ime()` 再摘掉，
+> 用 `pygame.TEXTINPUT` 事件取文字即可。具体写法见 `docs/学习笔记.md` 第 18 节。
+
 ---
 
 ## 和 Web 版的关系

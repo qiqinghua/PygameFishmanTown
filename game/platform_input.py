@@ -13,14 +13,32 @@
 Windows 的中文输入法会附着在游戏窗口上。玩家一按字母键，输入法就进入
 "拼音候选"状态，按键不再发给 pygame；方向键则被用来在候选词之间移动。
 
-解决
-----
+当前的做法
+----------
 1. `pygame.key.stop_text_input()`：告诉 SDL 这个窗口不需要文本输入，
    输入法就不会弹候选框。
 2. Windows 上再用 `ImmAssociateContext(hwnd, NULL)` 把输入法从窗口上摘下来，
    这是 Win32 游戏常见的做法，只影响本窗口，不影响其他程序。
 
-其他系统直接跳过，什么也不做。
+以后要加中文输入框怎么办？
+--------------------------
+当前游戏只用数字键 1/2/3 选话题，不需要打字，所以直接关掉输入法最省事。
+如果以后真的要做"输入一句话问 NPC"，就在打开输入框时调用 `enable_ime()`，
+关闭输入框时调用 `disable_ime()`：
+
+    enable_ime()
+    place_ime_window(input_rect)   # 让候选框出现在输入框附近
+
+    # 事件循环里
+    if event.type == pygame.TEXTINPUT:
+        buffer += event.text
+    elif event.type == pygame.TEXTEDITING:
+        composition = event.text     # 正在拼写的拼音
+
+    # 关闭输入框
+    disable_ime()
+
+这样"玩游戏时不被输入法吃键"和"需要时能打中文"可以同时成立。
 """
 
 from __future__ import annotations
@@ -29,24 +47,39 @@ import sys
 
 import pygame
 
+# Win32：恢复窗口默认的输入法上下文。
+# 文档：ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)
+IACE_DEFAULT = 0x0010
+
+# 是否处于"正在使用输入框"的状态。
+# 在输入框打开期间，焦点事件不应该再把输入法摘掉。
+_text_input_active = False
+
+
+def _get_hwnd():
+    """拿到 Windows 窗口句柄；拿不到就返回 None。"""
+    try:
+        return pygame.display.get_wm_info().get("window")
+    except Exception:
+        return None
+
 
 def detach_ime() -> bool:
-    """把 Windows 输入法从当前游戏窗口上摘下来。
+    """把 Windows 输入法从当前游戏窗口上摘下来（只在没开输入框时生效）。
 
     必须在 `pygame.display.set_mode()` 之后调用，因为要先拿到窗口句柄。
     窗口重新获得焦点时 SDL 可能又把输入法挂回去，所以焦点事件里会再调一次。
 
-    返回值：真的调用了 Win32 API 返回 True；其他系统或失败返回 False。
+    返回值：真的调用了 Win32 API 返回 True；其他系统、失败或正在输入时返回 False。
     """
-    if sys.platform != "win32":
+    if sys.platform != "win32" or _text_input_active:
         return False
 
     try:
         import ctypes
         from ctypes import wintypes
 
-        info = pygame.display.get_wm_info()
-        hwnd = info.get("window")
+        hwnd = _get_hwnd()
         if not hwnd:
             return False
 
@@ -62,14 +95,68 @@ def detach_ime() -> bool:
         return False
 
 
-def prepare_input() -> bool:
-    """初始化输入：关闭 SDL 文本输入，并尝试摘掉 Windows 输入法。
+def enable_ime() -> bool:
+    """打开输入框时调用：恢复 SDL 文本输入，并把 Windows 输入法挂回窗口。
 
-    返回是否成功摘掉了 Windows 输入法，方便启动时打印一行状态。
+    返回是否成功恢复了 Windows 输入法；其他系统会正常开启 SDL 文本输入。
     """
+    global _text_input_active
+    _text_input_active = True
+
     try:
-        # 我们只用 KEYDOWN 事件，不需要 TEXTINPUT / TEXTEDITING。
+        pygame.key.start_text_input()
+    except Exception:
+        pass
+
+    if sys.platform != "win32":
+        return False
+
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        hwnd = _get_hwnd()
+        if not hwnd:
+            return False
+
+        imm32 = ctypes.WinDLL("imm32")
+        imm32.ImmAssociateContextEx.argtypes = [
+            wintypes.HWND,
+            wintypes.HANDLE,
+            wintypes.DWORD,
+        ]
+        imm32.ImmAssociateContextEx.restype = wintypes.BOOL
+        imm32.ImmAssociateContextEx(hwnd, None, IACE_DEFAULT)
+        return True
+    except Exception as exc:
+        print(f"[warn] 恢复输入法失败（不影响游戏）：{exc}")
+        return False
+
+
+def disable_ime() -> bool:
+    """关闭输入框时调用：停止文本输入，并把输入法从窗口上摘掉。"""
+    global _text_input_active
+    _text_input_active = False
+
+    try:
         pygame.key.stop_text_input()
     except Exception:
         pass
+
     return detach_ime()
+
+
+def place_ime_window(rect: pygame.Rect) -> None:
+    """让输入法候选框出现在输入框附近，而不是屏幕左上角。"""
+    try:
+        pygame.key.set_text_input_rect(rect)
+    except Exception:
+        pass
+
+
+def prepare_input() -> bool:
+    """游戏启动时调用：默认关闭文本输入和 Windows 输入法。
+
+    返回是否成功摘掉了 Windows 输入法，方便启动时打印一行状态。
+    """
+    return disable_ime()
