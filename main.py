@@ -96,6 +96,8 @@ def main() -> int:
     print(f"对话后端：{world.engine.status_text}")
     if ime_detached:
         print("输入法：已从游戏窗口分离（Windows）")
+    elif sys.platform == "win32":
+        print("输入法：未能自动分离；按键无反应时请按 Shift 切到英文输入")
     print("WASD/方向键移动，E/空格交谈，H 看记录，F3 调试，Esc 退出")
     print("=" * 56)
 
