@@ -156,6 +156,11 @@ def _draw_character(
     角色面朝下时能看到两只眼睛；朝上时只看到后脑勺；
     朝左/朝右只画一只眼睛，右向由左向水平翻转得到。
     """
+    # 右侧不单独画：统一按"左侧"画，再由 make_character_frames 水平翻转。
+    # 这里再兜一层，防止以后有人直接传 "right" 进来，结果画出一张没有眼睛的脸。
+    if direction == "right":
+        direction = "left"
+
     surface = pygame.Surface((16, 24), pygame.SRCALPHA)
     skin = palette["skin"]
     hair = palette["hair"]
@@ -166,39 +171,74 @@ def _draw_character(
     accent = palette["accent"]
     accessory = palette["accessory"]
 
-    # 行走时两条腿交替前后。frame=0 站立，1/2 是左右步。
-    left_leg_y = 21
-    right_leg_y = 21
-    left_leg_x = 4
-    right_leg_x = 10
-    if frame == 1:
-        left_leg_y = 20
-        right_leg_y = 22
-        left_leg_x = 3
-        right_leg_x = 11
-    elif frame == 2:
-        left_leg_y = 22
-        right_leg_y = 20
-        left_leg_x = 5
-        right_leg_x = 9
+    # 行走时两条腿交替。不同朝向的迈步方式不一样：
+    # - 上下（正面/背面）：两条腿并排，靠"左右分开 + 一高一低"表现迈步；
+    # - 左右（侧面）：两条腿前后错开，靠 x 的前后变化表现迈步。
+    # 侧面如果也照搬正面的"两腿大幅左右分开"，看起来会像在劈叉，
+    # 这就是之前向右走时脚步别扭的原因。
+    if direction in ("left", "right"):
+        # 侧视走路：近腿（亮色）和远腿（暗色）反相摆动。
+        #   frame 1：近腿在前踩地，远腿在后抬起；
+        #   frame 2：近腿在后抬起，远腿在前踩地。
+        # 两条腿颜色一深一浅，否则左右镜像后两帧看起来一模一样。
+        back_pants = _darken(pants, 18)
+        back_shoes = _darken(shoes, 18)
+        if frame == 1:
+            front_leg_x, front_leg_y = 4, 22
+            back_leg_x, back_leg_y = 9, 21
+        elif frame == 2:
+            front_leg_x, front_leg_y = 9, 21
+            back_leg_x, back_leg_y = 4, 22
+        else:
+            # 站立：两只脚在身体下方靠拢。
+            front_leg_x, front_leg_y = 6, 22
+            back_leg_x, back_leg_y = 8, 22
 
-    # 腿（先画腿，再画身体盖住裤腰）
-    _rect(surface, pants, left_leg_x, 18, 3, left_leg_y - 17)
-    _rect(surface, pants, right_leg_x, 18, 3, right_leg_y - 17)
-    _rect(surface, shoes, left_leg_x - 1, left_leg_y, 4, 2)
-    _rect(surface, shoes, right_leg_x, right_leg_y, 4, 2)
+        # 先画远腿，再画近腿，近腿会自然盖住远腿。
+        _rect(surface, back_pants, back_leg_x, 18, 3, back_leg_y - 17)
+        _rect(surface, back_shoes, back_leg_x, back_leg_y, 4, 2)
+        _rect(surface, pants, front_leg_x, 18, 3, front_leg_y - 17)
+        _rect(surface, shoes, front_leg_x, front_leg_y, 4, 2)
+    else:
+        left_leg_y = 21
+        right_leg_y = 21
+        left_leg_x = 4
+        right_leg_x = 10
+        if frame == 1:
+            left_leg_y = 20
+            right_leg_y = 22
+            left_leg_x = 3
+            right_leg_x = 11
+        elif frame == 2:
+            left_leg_y = 22
+            right_leg_y = 20
+            left_leg_x = 5
+            right_leg_x = 9
+
+        # 腿（先画腿，再画身体盖住裤腰）
+        _rect(surface, pants, left_leg_x, 18, 3, left_leg_y - 17)
+        _rect(surface, pants, right_leg_x, 18, 3, right_leg_y - 17)
+        _rect(surface, shoes, left_leg_x - 1, left_leg_y, 4, 2)
+        _rect(surface, shoes, right_leg_x, right_leg_y, 4, 2)
 
     # 身体
     _rect(surface, shirt, 4, 11, 8, 8)
     _rect(surface, shirt_dark, 4, 17, 8, 2)  # 衣服下摆阴影
     _rect(surface, accent, 7, 12, 2, 5)      # 围裙带 / 衣扣
 
-    # 手臂：行走时前后摆
+    # 手臂：行走时前后摆。
+    # 侧视时主要看到靠近镜头的这一条手臂，另一条只留一道暗边，
+    # 否则会像正面一样两边各伸一只手，侧脸就白画了。
     arm_offset = 0 if frame == 0 else (1 if frame == 1 else -1)
-    _rect(surface, shirt_dark, 2, 12 + arm_offset, 2, 4)
-    _rect(surface, shirt_dark, 12, 12 - arm_offset, 2, 4)
-    _rect(surface, skin, 2, 16 + arm_offset, 2, 2)
-    _rect(surface, skin, 12, 16 - arm_offset, 2, 2)
+    if direction in ("left", "right"):
+        _rect(surface, _darken(shirt, 18), 5, 12 - arm_offset, 1, 4)
+        _rect(surface, shirt_dark, 7, 12 + arm_offset, 2, 4)
+        _rect(surface, skin, 7, 16 + arm_offset, 2, 2)
+    else:
+        _rect(surface, shirt_dark, 2, 12 + arm_offset, 2, 4)
+        _rect(surface, shirt_dark, 12, 12 - arm_offset, 2, 4)
+        _rect(surface, skin, 2, 16 + arm_offset, 2, 2)
+        _rect(surface, skin, 12, 16 - arm_offset, 2, 2)
 
     # 头
     _rect(surface, skin, 5, 5, 6, 7)
@@ -233,9 +273,12 @@ def _draw_character(
         _rect(surface, (40, 34, 32), 9, 7, 1, 2)
         _rect(surface, _darken(skin, 30), 7, 10, 2, 1)
     elif direction == "left":
-        _rect(surface, (40, 34, 32), 6, 7, 1, 2)
-        _rect(surface, _darken(skin, 30), 5, 10, 2, 1)
-        _rect(surface, hair, 8, 5, 4, 3)
+        # 侧脸：一只眼睛靠近前方，鼻尖在脸的左缘，后脑勺的头发只盖住右后侧。
+        # 之前把一整块头发画到眼睛高度（x=8..11），看起来像戴了眼罩。
+        _rect(surface, (40, 34, 32), 6, 7, 1, 2)      # 眼睛
+        _rect(surface, skin, 4, 8, 1, 2)               # 鼻尖，微微突出脸外
+        _rect(surface, _darken(skin, 30), 5, 10, 2, 1) # 下巴阴影
+        _rect(surface, hair, 9, 5, 3, 4)               # 后脑勺的头发
 
     return surface
 
@@ -256,11 +299,12 @@ def make_character_frames(look_name: str) -> dict[str, list[pygame.Surface]]:
     for direction in ("down", "up", "left", "right"):
         directional: list[pygame.Surface] = []
         for frame in range(3):
-            small = _draw_character(palette, direction, frame)
+            # 右向用"左向"作画再水平镜像，这样眼睛、头发、脚步都自然对称。
+            draw_direction = "left" if direction == "right" else direction
+            small = _draw_character(palette, draw_direction, frame)
             # 最近邻放大 2 倍：边缘保持硬，不会变糊。
             large = pygame.transform.scale(small, (32, 48))
             if direction == "right":
-                # 右向直接镜像左向，省一半画法。
                 large = pygame.transform.flip(large, True, False)
             directional.append(large)
         frames[direction] = directional
