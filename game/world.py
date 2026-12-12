@@ -48,6 +48,7 @@ class World:
         self.engine = DialogueEngine(self.characters.values())
 
         # 玩家出生在桥南边的路上。
+        # 格子左上角乘 TILE 换算为世界像素；x 取格子中心，y 靠近格子底部。
         spawn_col, spawn_row = self.town_map.spawn_tile
         self.player = Player(
             spawn_col * TILE + TILE / 2,
@@ -157,6 +158,7 @@ class World:
                 self._reply_queue.put((npc.character_id, None, str(exc)))
 
         # daemon=True：关窗口时线程不会阻止进程退出。
+        # target 是无参线程函数；后台线程只送结果到队列，pygame 更新留在主线程。
         threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
     # ------------------------------------------------------------------
@@ -195,6 +197,7 @@ class World:
     def _drain_replies(self) -> None:
         """非阻塞地取出后台线程结果。"""
         try:
+            # 无结果立即抛 queue.Empty；不能在主线程用阻塞 get 等待网络。
             npc_id, reply, error = self._reply_queue.get_nowait()
         except queue.Empty:
             return
@@ -236,6 +239,7 @@ class World:
 
     def draw(self, screen: pygame.Surface) -> None:
         # 1) 地面：只取镜头看到的那一块。
+        # blit(source, dest, area)：area 是源图的裁剪矩形，不是目标矩形。
         screen.blit(
             self.town_map.ground_surface,
             (0, 0),
@@ -252,6 +256,7 @@ class World:
         drawables = list(self.town_map.drawables)
         drawables.extend(self.npcs)
         drawables.append(self.player)
+        # key 提取脚底/底边的世界 y；较大的 y 后画，从而覆盖前面的对象。
         drawables.sort(key=lambda item: item.base_y)
 
         for item in drawables:
@@ -294,6 +299,7 @@ class World:
         if self.near_npc is None or self.dialogue_box.visible:
             return
         x, y = self.near_npc.name_anchor(self.camera)
+        # get_ticks 是初始化以来的毫秒数；正弦值在 -1 到 1，使标记上下摆动约 3 像素。
         bounce = int(math.sin(pygame.time.get_ticks() / 220.0) * 3)
         rect = pygame.Rect(x - 9, y - 24 + bounce, 18, 18)
         pygame.draw.rect(screen, (246, 196, 96), rect, border_radius=4)

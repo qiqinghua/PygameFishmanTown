@@ -26,6 +26,7 @@ from game import platform_input
 
 
 class InputSwitchTests(unittest.TestCase):
+    # setUpClass 每个测试类执行一次；显示 Surface 必须先于输入法辅助函数创建。
     @classmethod
     def setUpClass(cls) -> None:
         pygame.init()

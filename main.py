@@ -32,6 +32,8 @@ os.environ.setdefault("SDL_IME_SHOW_UI", "0")
 
 
 def parse_args() -> argparse.Namespace:
+    # ArgumentParser 负责解析命令行；store_true 表示出现开关时为 True，
+    # 否则为 False。metavar 只改变帮助信息中的占位符，不会检查文件路径。
     parser = argparse.ArgumentParser(description="渔夫小镇 Pygame 本地版")
     parser.add_argument(
         "--offline",
@@ -71,7 +73,10 @@ def main() -> int:
     from game.world import World
     from settings import FPS, SCREEN_HEIGHT, SCREEN_WIDTH
 
+    # 初始化已安装的 pygame 子模块；set_mode 的二元组是窗口宽、高（像素）。
+    # 返回的 screen 是显示 Surface，之后所有绘图最终都要合成到这里。
     pygame.init()
+    # set_caption 设置窗口标题，不会创建窗口；set_mode 才创建显示画布。
     pygame.display.set_caption("渔夫小镇 · Pygame 本地版")
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
     # 关闭 SDL 文本输入并摘掉 Windows 输入法：
@@ -107,6 +112,7 @@ def main() -> int:
         # 防止拖动窗口后一帧跳太远、角色穿墙。
         dt = min(clock.tick(FPS) / 1000.0, 0.05)
 
+        # get() 取出并清空当前事件队列；必须持续处理，窗口才能响应系统操作。
         for event in pygame.event.get():
             # 切回游戏窗口时，SDL 可能又把输入法挂回来，再摘一次。
             if event.type == pygame.WINDOWFOCUSGAINED:
@@ -119,9 +125,11 @@ def main() -> int:
         if not running:
             break
 
+        # 事件适合处理「按下了一次」，get_pressed 则提供当前各键的持续状态。
         keys = pygame.key.get_pressed()
         world.update(dt, keys)
         world.draw(screen)
+        # 把已画好的显示 Surface 提交到窗口，而不是每画一个对象就刷新。
         pygame.display.flip()
 
     pygame.quit()

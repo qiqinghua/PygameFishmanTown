@@ -51,10 +51,12 @@ def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
     如果"当前行 + 这个字"超宽，就把当前行收起来，从新行继续。
     """
     lines: list[str] = []
+    # 先保留显式换行，再逐字符累计；最终返回每行字符串，而不是 Surface。
     for paragraph in text.split("\n"):
         current = ""
         for char in paragraph:
             candidate = current + char
+            # font.size 返回 (宽, 高)，单位像素；单字符本身超宽时仍保留该字符。
             if current and font.size(candidate)[0] > max_width:
                 lines.append(current)
                 current = char
@@ -74,6 +76,8 @@ def draw_panel(
     radius: int = 8,
 ) -> None:
     """画一个半透明圆角面板。"""
+    # 在支持逐像素透明度的临时 Surface 上画 RGBA，再 blit 到目标。
+    # width=2 是边框粗细；省略 width 的那次绘制是填充。
     panel = pygame.Surface(rect.size, pygame.SRCALPHA)
     pygame.draw.rect(panel, (*color, alpha), panel.get_rect(), border_radius=radius)
     pygame.draw.rect(panel, (*border, 255), panel.get_rect(), width=2, border_radius=radius)
@@ -182,6 +186,7 @@ class DialogueBox:
             return
         self.state.elapsed += dt
         # 打字机：按时间推进，而不是按帧，换电脑速度也一致。
+        # elapsed 为秒，CHARS_PER_SECOND 为字符/秒；min 防止超出文本长度。
         self.state.visible_chars = min(
             len(self.state.text),
             int(self.state.elapsed * self.CHARS_PER_SECOND),
@@ -231,6 +236,7 @@ class DialogueBox:
         portrait_rect = pygame.Rect(panel_rect.x + 18, panel_rect.y + 18, 86, 86)
         pygame.draw.rect(target, COLOR_UI_PANEL_LIGHT, portrait_rect, border_radius=6)
         pygame.draw.rect(target, COLOR_UI_BORDER, portrait_rect, width=1, border_radius=6)
+        # subsurface 的矩形相对于原角色图；scale 的尺寸是放大后的像素宽高。
         portrait = state.npc.frames["down"][0].subsurface((0, 0, 32, 40))
         portrait = pygame.transform.scale(portrait, (64, 80))
         target.blit(portrait, (portrait_rect.x + 11, portrait_rect.y + 3))
@@ -467,6 +473,7 @@ class HistoryOverlay:
             return
 
         # offset 是从末尾往回数多少条；负数保护一下。
+        # 切片 [start:end] 不包含 end；offset 越大，显示越早的记录。
         end = max(0, len(events) - self.offset)
         start = max(0, end - self.PAGE_SIZE)
         visible = events[start:end]

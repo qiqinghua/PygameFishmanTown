@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import unittest
 
+# 必须在初始化显示设备前指定 dummy 驱动，适合没有桌面的测试环境。
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pygame
@@ -31,6 +32,7 @@ class TownMapTests(unittest.TestCase):
 
     def test_every_npc_is_reachable(self) -> None:
         for npc_id in self.town.npc_tiles:
+            # subTest 让循环中的每个 NPC 单独报告失败，不会在第一个失败处中止。
             with self.subTest(npc=npc_id):
                 self.assertTrue(self.town.npc_reachable(npc_id))
 

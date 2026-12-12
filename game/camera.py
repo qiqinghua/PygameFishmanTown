@@ -51,6 +51,7 @@ class Camera:
         """
         desired_x = target_x - SCREEN_WIDTH / 2
         desired_y = target_y - SCREEN_HEIGHT / 2
+        # 8.0 控制跟随响应快慢；dt 以秒计，系数随真实时间而非帧数变化。
         factor = 1.0 - math.exp(-8.0 * dt)
         self.x += (desired_x - self.x) * factor
         self.y += (desired_y - self.y) * factor
@@ -66,9 +67,11 @@ class Camera:
         return round(self.y)
 
     def world_to_screen(self, x: float, y: float) -> tuple[int, int]:
+        # 世界坐标减去镜头左上角，再取整供像素绘制使用；不会修改世界位置。
         return round(x - self.x), round(y - self.y)
 
     def apply(self, rect: pygame.Rect) -> pygame.Rect:
+        # Rect.move 返回平移后的新矩形，原始世界坐标矩形保持不变。
         return rect.move(-self.ix, -self.iy)
 
     @property

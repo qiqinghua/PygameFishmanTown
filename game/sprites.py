@@ -74,6 +74,8 @@ class Actor:
     @property
     def feet_rect(self) -> pygame.Rect:
         """以脚底中心构造碰撞矩形。"""
+        # Rect(left, top, width, height) 接受像素坐标；这里 +2 是脚底对齐偏移。
+        # 位置保留浮点精度，只有构造 pygame 整数矩形时才 round。
         return pygame.Rect(
             round(self.x - PLAYER_FEET_WIDTH / 2),
             round(self.y - PLAYER_FEET_HEIGHT + 2),
@@ -116,6 +118,7 @@ class Actor:
     # ------------------------------------------------------------------
 
     def draw(self, target: pygame.Surface, camera) -> None:
+        # 相机只改变绘制位置；self.x/self.y 始终保持世界坐标。
         screen_x, screen_y = camera.world_to_screen(self.x, self.y)
 
         # 影子：固定 28x10，稍微比脚宽一点，看起来更自然。
@@ -169,6 +172,7 @@ class Player(Actor):
             return
 
         # 斜着走时速度不能变成 1.414 倍，所以先归一化。
+        # hypot(dx, dy) = sqrt(dx² + dy²)，除以长度得到单位方向向量。
         length = math.hypot(dx, dy)
         dx /= length
         dy /= length
@@ -179,9 +183,11 @@ class Player(Actor):
         elif abs(dy) > 0:
             self.direction = "down" if dy > 0 else "up"
 
+        # 速度单位是像素/秒，dt 单位是秒，因此位移单位为像素。
         step_x = dx * self.speed * dt
         step_y = dy * self.speed * dt
 
+        # 两次分别测试候选脚底位置；第一次成功后，第二次使用更新后的 x。
         if self._can_stand(self.x + step_x, self.y, town_map, npcs):
             self.x += step_x
         if self._can_stand(self.x, self.y + step_y, town_map, npcs):
@@ -206,6 +212,7 @@ class Player(Actor):
         if not town_map.rect_walkable(feet):
             return False
         # 不允许直接穿过 NPC 的脚。否则玩家会和 NPC 叠在一起，很怪。
+        # any 在发现第一个重叠时即可停止；colliderect 判断矩形是否有面积重叠。
         return not any(feet.colliderect(npc.feet_rect) for npc in npcs)
 
 
