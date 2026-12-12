@@ -28,6 +28,8 @@ LIFE_EVENT_TYPES = (
 )
 
 # ---------- 模块 ----------
+# dataclass 根据字段生成 __init__ 等方法；类型标注供阅读和静态检查，
+# 本身不会在运行时验证类型或数值范围。
 @dataclass
 class Identity:
     name: str
@@ -40,6 +42,7 @@ class Identity:
 class SpeechStyle:
     length: Literal["terse", "normal", "verbose"] = "normal"
     tone: Literal["warm", "neutral", "blunt", "sarcastic"] = "neutral"
+    # default_factory 为每个实例创建独立列表，避免多个角色共享同一个可变默认值。
     quirks: list[str] = field(default_factory=list)   # 如 ["爱用渔业比喻"]
 
 @dataclass
@@ -92,16 +95,20 @@ class Character:
 
 # ---------- 辅助函数 ----------
 def find_relationship(character: Character, target_id: str) -> Relationship | None:
+    # 生成器按顺序查找；next 的第二个参数 None 是找不到时的默认值。
     return next((r for r in character.relationships if r.target_id == target_id), None)
 
 def mutual_affinity(a: Character, b: Character) -> float:
     """双向平均好感，用于判断两人整体关系温度。"""
+    # 关系是有向的：a 对 b 的记录不自动等于 b 对 a 的记录。
     ab = find_relationship(a, b.id)
     ba = find_relationship(b, a.id)
     vals = [r.affinity for r in (ab, ba) if r is not None]
+    # 只平均存在的记录；两边都没有时避免除以零，按中立 0.0 处理。
     return sum(vals) / len(vals) if vals else 0.0
 
 def to_dict(character: Character) -> dict:
+    # asdict 递归转换嵌套 dataclass，而不只是复制最外层字段。
     return asdict(character)
 
 def render_stable_card(c: Character) -> str:
@@ -118,6 +125,7 @@ def render_stable_card(c: Character) -> str:
         f"说话风格：{p.speech_style.length}/{p.speech_style.tone}，"
         f"{'；'.join(p.speech_style.quirks) or '无特殊习惯'}。\n"
         f"学历：{c.education.level}，领域：{', '.join(c.education.fields) or '无'}。\n"
+        # [-5:] 取末尾最多五条；join 把多段描述连接为一段。
         f"重要经历：" + ("；".join(e.description for e in c.life_events[-5:]) or "无")
     )
 

@@ -132,6 +132,8 @@ def deepseek_chat(messages: list[dict[str, str]], config: DeepSeekConfig) -> str
         "max_tokens": config.max_tokens,
         "stream": False,
     }
+    # Request 的 data 是 UTF-8 字节；headers 指定 JSON 和 Bearer 身份认证。
+    # API Key 来自环境变量，不能写进代码、日志或提交到版本库。
     request = urlrequest.Request(
         _chat_completions_url(config.base_url),
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -143,6 +145,7 @@ def deepseek_chat(messages: list[dict[str, str]], config: DeepSeekConfig) -> str
     )
 
     try:
+        # timeout 的单位是秒；with 在读取结束或出错时关闭响应。
         with urlrequest.urlopen(request, timeout=config.timeout_seconds) as response:
             body = response.read().decode("utf-8")
     except urlerror.HTTPError as exc:
@@ -171,6 +174,7 @@ def clean_text(value: object) -> str:
     """
     if not isinstance(value, str):
         return ""
+    # 无参数 split 会按连续空白拆分；join 用一个空格重新连接。
     normalized = " ".join(value.split())
     return normalized.strip().strip('"“”「」').strip()
 
@@ -196,6 +200,7 @@ def make_event(
     cleaned = clean_text(text)
     if not cleaned:
         raise ValueError("事件台词不能为空")
+    # clock 返回 Unix 时间戳；显式指定 UTC 避免依赖运行机器的本地时区。
     created = datetime.fromtimestamp(clock(), tz=timezone.utc)
     return {
         "speaker": speaker,
@@ -218,6 +223,7 @@ def summarize_events(events: Sequence[Event]) -> str:
     """不额外调用 API 的本地摘要：说话人频次 + 最近三个片段。"""
     if not events:
         return "没有更早的对话。"
+    # Counter 统计发言次数；most_common(4) 按频次取最多四位说话人。
     counts = Counter(event.get("speaker", "未知") for event in events)
     speakers = "、".join(
         f"{name} {count} 次" for name, count in counts.most_common(4)
@@ -238,6 +244,7 @@ def compact_context(
     all_events = list(events)
     if len(all_events) <= safe_limit:
         return None, all_events
+    # 切片右端不包含在内；负索引从列表末尾计数。
     older = all_events[:-safe_limit]
     recent = all_events[-safe_limit:]
     return summarize_events(older), recent
@@ -294,6 +301,8 @@ def build_messages(
         ]
     )
 
+    # Chat Completions 使用 role/content 字典序列；前缀稳定有利于服务端缓存，
+    # 但是否命中缓存由服务端决定。
     messages = [
         {"role": "system", "content": stable_card},
         {"role": "system", "content": "\n".join(dynamic_lines)},
@@ -389,6 +398,7 @@ def offline_reply(
         if event.get("speaker") != character.identity.name
     ]
     last = (others or list(recent_events))[-1] if recent_events else None
+    # 由事件数量和角色 id 确定变体，而非随机抽样：相同输入可重现。
     index = (len(recent_events) + sum(ord(ch) for ch in character.id)) % 3
 
     if player_text:

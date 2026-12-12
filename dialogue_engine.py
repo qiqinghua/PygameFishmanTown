@@ -91,6 +91,7 @@ class DialogueEngine:
         if not characters:
             raise ValueError("至少需要一个角色")
 
+        # 以角色 id 建索引；注入 chat_fn 和 clock 让测试能替换网络和时间。
         self.characters = {character.id: character for character in characters}
         self.config = config or DeepSeekConfig.from_env()
 
@@ -104,6 +105,7 @@ class DialogueEngine:
         self.log_path = Path(log_path)
         self.state_path = Path(state_path)
         self.history_limit = max(1, int(history_limit))
+        # max 将冷却间隔限制为非负数；None 表示使用配置值，0 允许不等待。
         self.min_interval_seconds = max(
             0,
             int(
@@ -159,6 +161,7 @@ class DialogueEngine:
         if not text:
             raise ValueError("玩家台词不能为空")
 
+        # with 退出时自动释放锁，包括异常路径；一次完整的问答必须串行。
         with self._lock:
             # 1) 玩家的话先入历史。即使后面 API 失败，玩家也说过这句话。
             player_event = make_event(PLAYER_SPEAKER, text, clock=self.clock)
@@ -184,6 +187,7 @@ class DialogueEngine:
 
             # 3) 允许调用：先记时间，再发请求。
             #    这样即使请求失败，也不会在冷却期内反复重试、反复烧钱。
+            # 先记录尝试时间而非成功时间：失败也占用冷却期。
             self._last_api_at[character.id] = self.clock()
             self._save_api_state()
 
@@ -230,6 +234,7 @@ class DialogueEngine:
         if not self.config.api_key:
             return False, "no-api-key"
 
+        # 冷却按角色 id 分别计算；clock 返回 Unix 时间戳，单位为秒。
         last = self._last_api_at.get(character.id)
         now = self.clock()
         if last is not None and now - last < self.min_interval_seconds:
@@ -256,6 +261,7 @@ class DialogueEngine:
 
         # 日志用追加模式：一行一条 JSON，断电最多丢最后一行。
         try:
+            # "a" 是追加模式；with 结束时自动关闭文件，异常也会关闭。
             with self.log_path.open("a", encoding="utf-8") as handle:
                 handle.write(event_to_jsonl(event) + "\n")
         except OSError as exc:
@@ -274,6 +280,7 @@ class DialogueEngine:
             return []
 
         # 只读最后 60 行；prompt 本来也只带最近 20 条。
+        # JSONL 每行是独立 JSON；坏行不会使其余有效历史全部丢失。
         for line in lines[-60:]:
             line = line.strip()
             if not line:

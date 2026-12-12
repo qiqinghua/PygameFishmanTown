@@ -16,6 +16,7 @@ class DialogueEngineTests(unittest.TestCase):
     def setUp(self) -> None:
         self.characters = load_characters()
         self.chen = self.characters[0]
+        # 每个测试有独立临时目录，不会改动真实游戏日志或 API 冷却文件。
         self.tempdir = tempfile.TemporaryDirectory()
         self.root = Path(self.tempdir.name)
 
@@ -55,6 +56,7 @@ class DialogueEngineTests(unittest.TestCase):
             calls.append(messages)
             return "海风不错，今天鱼也多。"
 
+        # 注入假的网络函数和固定时钟，验证冷却逻辑时不联网、不等待。
         engine = self._engine(
             force_offline=False,
             config=DeepSeekConfig(api_key="测试-key", model="test-model"),

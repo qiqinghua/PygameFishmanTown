@@ -115,6 +115,7 @@ NPC_LOOKS = {
 
 def _rect(surface: pygame.Surface, color, x: int, y: int, w: int, h: int) -> None:
     """pygame.draw.rect 的简写。像素画全是矩形，包一层少写很多字。"""
+    # 参数依次为目标画布、颜色、(左, 上, 宽, 高)；省略 width 时填满矩形。
     pygame.draw.rect(surface, color, (x, y, w, h))
 
 
@@ -132,6 +133,7 @@ def make_shadow(width: int, height: int) -> pygame.Surface:
     SRCALPHA 让 Surface 支持透明；如果没有这一层，影子会是一个黑方块。
     """
     surface = pygame.Surface((width, height), pygame.SRCALPHA)
+    # ellipse 的第三个参数是包住椭圆的矩形 (左, 上, 宽, 高)。
     pygame.draw.ellipse(surface, COLOR_SHADOW, (0, 0, width, height))
     return surface
 
@@ -303,6 +305,7 @@ def make_character_frames(look_name: str) -> dict[str, list[pygame.Surface]]:
             draw_direction = "left" if direction == "right" else direction
             small = _draw_character(palette, draw_direction, frame)
             # 最近邻放大 2 倍：边缘保持硬，不会变糊。
+            # scale 的第二个参数是目标尺寸；flip 的布尔参数依次控制水平、垂直翻转。
             large = pygame.transform.scale(small, (32, 48))
             if direction == "right":
                 large = pygame.transform.flip(large, True, False)
@@ -399,6 +402,7 @@ def _draw_sign(
     width: int,
 ) -> None:
     """在建筑上画一块小招牌。文字用中文字体渲染。"""
+    # render(text, antialias, color) 返回新的文字 Surface，不会直接画到窗口。
     font = load_font(12)
     label = font.render(text, True, (244, 226, 188))
     board_width = max(width, label.get_width() + 8)
