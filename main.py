@@ -21,6 +21,9 @@
 
 from __future__ import annotations
 
+# argparse 是 Python 标准库的命令行参数解析模块，和 os、sys 一样随 Python 安装提供；
+# 它不是本项目自己编写的模块，也不需要 pip 安装或联网下载。这里用它把
+# `python main.py --offline` 这样的命令行参数解析成程序可读取的值。
 import argparse
 import os
 import sys
