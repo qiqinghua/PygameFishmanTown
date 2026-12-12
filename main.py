@@ -25,7 +25,10 @@ import argparse
 import os
 import sys
 
-# 让 pygame 不要在控制台打印它的欢迎语，输出更干净。
+# Pygame 导入时会检查这个环境变量：未设置或值为空时打印欢迎语；值非空时不打印。
+# setdefault 只在变量尚未设置时填入 "1"，因此默认静音，同时保留用户预先设置的值。
+# 注意环境变量的值都是字符串："0" 也是非空字符串，所以同样会静音，并不代表关闭隐藏。
+# 想看到欢迎语，请在启动 Python 前删除这个变量，或把它设为空字符串。
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 # 不显示输入法的候选框。必须在 pygame 初始化之前设置。
 os.environ.setdefault("SDL_IME_SHOW_UI", "0")
