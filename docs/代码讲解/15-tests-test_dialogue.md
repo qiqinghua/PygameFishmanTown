@@ -1,6 +1,6 @@
 # `tests/test_dialogue.py`：给对话引擎装一根"不花冤枉钱"的保险丝
 
-> 文件位置：`tests/test_dialogue.py` · 104 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_dialogue.py` · 106 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`05-llm.md`](05-llm.md)（`build_messages`、`DeepSeekConfig`、`offline_reply`）和 [`06-dialogue_engine.md`](06-dialogue_engine.md)（`say`、成本闸门、日志）。至少要知道 `Reply` 有 `text / via_api / reason` 三个字段。
 >
@@ -148,15 +148,15 @@ DeepSeek / OpenAI 这类服务会缓存**相同的前缀**。只要第一条 sys
 | --- | --- | --- |
 | 1 | 模块 docstring | 三个关键词：离线降级、成本闸门、日志格式 |
 | 3–12 | 导入 | 标准库 + `load_characters` / `DialogueEngine` / `DeepSeekConfig` / `build_messages` |
-| 15–20 | `setUp` | 加载角色、取陈海生、建临时目录 |
-| 22–23 | `tearDown` | 删除临时目录 |
-| 25–31 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
-| 33–49 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
-| 51–74 | 冷却用例 | 第一次真调、第二次被拦、请求只发一次 |
-| 76–87 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
-| 89–94 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
-| 96–100 | 招呼用例 | `greeting` 不写日志 |
-| 103–104 | `unittest.main()` | 允许直接运行 |
+| 15–21 | `setUp` | 加载角色、取陈海生、建临时目录 |
+| 23–24 | `tearDown` | 删除临时目录 |
+| 26–32 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
+| 34–50 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
+| 52–76 | 冷却用例 | 第一次真调、第二次被拦、请求只发一次 |
+| 78–89 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
+| 91–96 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
+| 98–102 | 招呼用例 | `greeting` 不写日志 |
+| 105–106 | `unittest.main()` | 允许直接运行 |
 
 ---
 
@@ -193,7 +193,7 @@ from llm import DeepSeekConfig, build_messages
 
 `json` 用来解析日志行；`tempfile` 提供临时目录；`Path` 让路径拼接比字符串更清楚。
 
-### 4.3 第 15–23 行：每个测试一个临时世界
+### 4.3 第 15–24 行：每个测试一个临时世界
 
 ```python
 def setUp(self) -> None:
@@ -208,7 +208,7 @@ def tearDown(self) -> None:
 
 三个设计点：
 
-1. **`load_characters()` 每次返回全新角色。** `data.py:419-426` 明确写了"返回一组全新的预设角色，避免调用方之间共享可变状态"。如果它返回全局单例，某个测试改了角色的心情，下一个测试就会看到被污染的数据。
+1. **`load_characters()` 每次返回全新角色。** `data.py:421-429` 明确写了"返回一组全新的预设角色，避免调用方之间共享可变状态"。如果它返回全局单例，某个测试改了角色的心情，下一个测试就会看到被污染的数据。
 2. **`self.chen = self.characters[0]`。** 第一位是陈海生。测试里不硬编码他的名字，而是用 `self.chen.identity.name` 断言日志，角色改名不会弄坏测试。
 3. **`TemporaryDirectory` 而不是 `logs/test.jsonl`。** 后者会污染真实日志，还会让测试之间通过 `api_state.json` 互相影响。临时目录是"每个测试一个干净房间"。
 
@@ -221,7 +221,7 @@ with self.log_path.open("a", encoding="utf-8") as handle:
 
 所以清理不会遇到 `PermissionError`。如果你以后把日志改成"长期打开的文件句柄"，记得在 `tearDown` 里先关闭，否则 Windows 会拒绝删目录。
 
-### 4.4 第 25–31 行：`_engine` 是测试的"装配台"
+### 4.4 第 26–32 行：`_engine` 是测试的"装配台"
 
 ```python
 def _engine(self, **kwargs) -> DialogueEngine:
@@ -242,7 +242,7 @@ def _engine(self, **kwargs) -> DialogueEngine:
 
 这也是一个可读性技巧：**测试方法里出现的关键字，就是它真正在测的东西。** 看到 `_engine(force_offline=True)` 就知道这个用例测离线；看到 `clock=lambda: 1000.0` 就知道它测时间相关逻辑。
 
-### 4.5 第 33–49 行：离线时不调 API，但仍然写完整日志
+### 4.5 第 34–50 行：离线时不调 API，但仍然写完整日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -302,9 +302,9 @@ for event in events:
     self.assertEqual(set(event), {"speaker", "text", "time"})
 ```
 
-`make_event()` 在 `llm.py:186-204` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
+`make_event()` 在 `llm.py:190-209` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
 
-### 4.6 第 51–74 行：第一次真调，第二次必须被冷却拦住
+### 4.6 第 52–76 行：第一次真调，第二次必须被冷却拦住
 
 ```python
 calls: list[list[dict[str, str]]] = []
@@ -355,9 +355,9 @@ t=1000.0  第二次 say
 3. **`calls` 记录的是 messages 列表，不只是次数。** 以后想断言"发出去的 prompt 包含玩家台词"，可以直接检查 `calls[0]`。
 4. **`reason` 是给 HUD 看的。** 玩家看到"冷却中"不是 bug，而是省钱策略在工作；测试确认这个原因没有被别的分支覆盖。
 
-还有一个生产细节：**时间是在发请求之前记的**（`dialogue_engine.py:187-188`）。这样即使请求失败，冷却也已经生效，不会在冷却期内反复重试、反复烧钱。测试 3 没有直接断言这一点，但它是同一套成本策略的另一半。
+还有一个生产细节：**时间是在发请求之前记的**（`dialogue_engine.py:191-192`）。这样即使请求失败，冷却也已经生效，不会在冷却期内反复重试、反复烧钱。测试 3 没有直接断言这一点，但它是同一套成本策略的另一半。
 
-### 4.7 第 76–87 行：API 失败要降级，而不是让游戏崩
+### 4.7 第 78–89 行：API 失败要降级，而不是让游戏崩
 
 ```python
 def broken_chat(messages, config):
@@ -398,7 +398,7 @@ except Exception as exc:
 
 这是"断言契约，不断言实现"的好例子。
 
-### 4.8 第 89–94 行：第一条 system 消息必须逐字稳定
+### 4.8 第 91–96 行：第一条 system 消息必须逐字稳定
 
 ```python
 first = build_messages(self.chen, [], player_text="你好")
@@ -416,7 +416,7 @@ self.assertEqual(first[0]["role"], "system")
 - 第一条是稳定契约，必须逐字一致；
 - 后面的动态消息本来就应该随玩家台词变化，断言完整列表会非常脆。
 
-### 4.9 第 96–100 行：打招呼不写日志
+### 4.9 第 98–102 行：打招呼不写日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -431,7 +431,7 @@ self.assertFalse((self.root / "dialogue.jsonl").exists())
 return greeting_line(character)
 ```
 
-`greeting_line()` 在 `llm.py:455-475` 里纯本地拼一句话，不调 API、不写日志。
+`greeting_line()` 在 `llm.py:465-485` 里纯本地拼一句话，不调 API、不写日志。
 
 为什么这点值得测试？因为"打开对话框"和"玩家真正说话"是两件事：
 

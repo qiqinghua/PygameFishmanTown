@@ -1,8 +1,8 @@
 """渔夫小镇的四位居民。
 
 这里是"内容层"：只负责把人物设定写出来，不关心怎么画、怎么走、怎么说话。
-所有字段都用 `characters.model` 里的 dataclass 构造，类型错误会在运行时
-第一时间暴露，而不是等 UI 渲染时才报错。
+所有字段都用 `characters.model` 里的 dataclass 构造。字段类型是标注，
+不会自动验证传入值；应结合静态类型检查或显式校验检查数据。
 
 想加第五位居民？
 1. 仿照下面的函数写一个 `_你的角色()`；
@@ -26,6 +26,8 @@ from characters.model import (
 
 def _chen_haisheng() -> Character:
     """陈海生：老渔夫。话少、直，习惯用潮汐判断事情。"""
+    # 这里组装嵌套对象：id 用于跨文件关联，identity 是显示信息，
+    # personality/state 还会影响本地回复及发送给模型的上下文。
     return Character(
         id="chen_haisheng",
         identity=Identity(
@@ -418,6 +420,7 @@ def _su_yao() -> Character:
 
 def load_characters() -> list[Character]:
     """返回一组全新的预设角色，避免调用方之间共享可变状态。"""
+    # 每次调用工厂重新构造嵌套对象；修改返回值不会修改另一次调用的结果。
     return [
         _chen_haisheng(),
         _lin_xiaoman(),

@@ -1,6 +1,6 @@
 # `game/ui.py`：没有控件库，就自己画 HUD、对话框和历史记录
 
-> 文件位置：`game/ui.py` · 525 行 · 难度：★★★☆☆
+> 文件位置：`game/ui.py` · 532 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)（颜色、字体、`load_font`）、[`10-game-sprites.md`](10-game-sprites.md)（`npc.frames` 从哪来）。
 >
@@ -30,7 +30,7 @@ pygame 没有按钮、文本框、布局系统。这个文件就是"没有控件
                     status_text / api_enabled / last_reason
                               │
 World.handle_event            │              World.draw
-  world.py:95                 │                world.py:237
+  world.py:96                 │                world.py:240
   ├─ history.handle_key ──────┼──► HistoryOverlay.draw(screen, events)
   └─ dialogue_box.handle_key ─┼──► DialogueBox.draw(screen)
        │                      │         └─ state.npc.frames["down"][0]
@@ -64,7 +64,7 @@ UI 不直接调用对话引擎，只通过 `World` 传进来的 `engine` 读三�
 
 ### 2.3 中文字体与缓存
 
-pygame 默认字体不含中文。`settings.load_font(size, bold)` 会按候选路径找微软雅黑/黑体等（`settings.py:99-109`），并用 `_FONT_CACHE` 按 `(size, bold)` 缓存（`settings.py:112-139`）。
+pygame 默认字体不含中文。`settings.load_font(size, bold)` 会按候选路径找微软雅黑/黑体等（`settings.py:99-109`），并用 `_FONT_CACHE` 按 `(size, bold)` 缓存（`settings.py:112-142`）。
 
 字体文件解析很贵（毫秒级）。**缓存后，每帧调用 `load_font(18)` 只是一次字典查找；没有缓存，60 FPS 下会明显掉帧。**
 
@@ -97,23 +97,23 @@ pygame 默认字体不含中文。`settings.load_font(size, bold)` 会按候选�
 | 1–15 | 模块 docstring | 三块 UI + 三条学习提示 |
 | 17–36 | import | dataclass、datetime、`NPC`、颜色/尺寸/字体 |
 | 38–44 | `DIALOGUE_OPTIONS` | 4 个选项，第 4 个是"离开" |
-| 47–64 | `wrap_text` | 按像素宽度逐字换行 |
-| 67–80 | `draw_panel` | 半透明圆角面板 |
-| 83–103 | `draw_keycap` | 键帽 `[E]` / `[1]` |
-| 106–121 | `DialogueState` | 对话框当前内容 + `typing` |
-| 124–329 | `DialogueBox` | 打开/关闭/等待/回复/按键/绘制 |
-| 135–137 | `__init__` | 两个字段：`visible`、`state` |
-| 143–151 | `open` | 招呼语直接显示完 |
-| 153–155 | `close` | 清空状态 |
-| 157–164 | `set_pending` | 清正文、记玩家回声、进入等待 |
-| 166–174 | `set_reply` | 写入回复、重置打字计时 |
-| 180–188 | `update` | 按时间推进 `visible_chars` |
-| 190–216 | `handle_key` | 返回 `choice` / `close` / `None` |
-| 222–329 | `draw` | 面板、头像、名字、正文、选项、原因 |
-| 332–411 | `HUD` | 左上镇名、右上后端状态、底部提示 |
-| 414–503 | `HistoryOverlay` | 遮罩 + 分页浏览 |
-| 506–512 | `_format_time` | ISO 时间 → `HH:MM` |
-| 515–525 | `_reason_label` | 原因代码 → 中文 |
+| 47–66 | `wrap_text` | 按像素宽度逐字换行 |
+| 69–84 | `draw_panel` | 半透明圆角面板 |
+| 87–107 | `draw_keycap` | 键帽 `[E]` / `[1]` |
+| 110–125 | `DialogueState` | 对话框当前内容 + `typing` |
+| 128–335 | `DialogueBox` | 打开/关闭/等待/回复/按键/绘制 |
+| 139–141 | `__init__` | 两个字段：`visible`、`state` |
+| 147–155 | `open` | 招呼语直接显示完 |
+| 157–159 | `close` | 清空状态 |
+| 161–168 | `set_pending` | 清正文、记玩家回声、进入等待 |
+| 170–178 | `set_reply` | 写入回复、重置打字计时 |
+| 184–193 | `update` | 按时间推进 `visible_chars` |
+| 195–221 | `handle_key` | 返回 `choice` / `close` / `None` |
+| 227–335 | `draw` | 面板、头像、名字、正文、选项、原因 |
+| 338–417 | `HUD` | 左上镇名、右上后端状态、底部提示 |
+| 420–510 | `HistoryOverlay` | 遮罩 + 分页浏览 |
+| 513–519 | `_format_time` | ISO 时间 → `HH:MM` |
+| 522–532 | `_reason_label` | 原因代码 → 中文 |
 
 ---
 
@@ -151,11 +151,11 @@ PLAYER_LINES = (
 
 第 4 项不是一个"问题"，而是一个伪装成选项的"离开"按钮。它只关闭对话框，不产生网络请求、不写对话日志、不花 token。
 
-`draw` 里还有个视觉提示：`draw_keycap(..., active=index < 3)`（第 307 行）。前三个键帽高亮，第 4 个不高亮。
+`draw` 里还有个视觉提示：`draw_keycap(..., active=index < 3)`（第 313 行）。前三个键帽高亮，第 4 个不高亮。
 
 **为什么不在 UI 里直接处理第 4 项？** 因为关闭对话框是"世界状态"的变化，应该由 `World` 执行。UI 只返回 `("close", 0)`，这样以后加"关闭时保存进度""关闭时播放音效"都只需要改 `World`。
 
-`World` 还有一层保险（`world.py:116`）：
+`World` 还有一层保险（`world.py:117`）：
 
 ```python
 elif kind == "choice" and 0 <= index < len(PLAYER_LINES):
@@ -165,7 +165,7 @@ elif kind == "choice" and 0 <= index < len(PLAYER_LINES):
 
 > **重构思考**：选项文案和玩家台词是同一个东西，却存在两个文件里，靠"前 3 个索引对齐"这种隐式约定维持。加第 4 个问题时，你必须同时改 `ui.DIALOGUE_OPTIONS`、`world.PLAYER_LINES`、`handle_key` 里的 `K_1..K_4` 范围，漏一个就出错。更稳的做法是只保留一份数据，用一个字段区分"提问"和"离开"。
 
-### 4.2 第 47–64 行：中文换行只能逐字量
+### 4.2 第 47–66 行：中文换行只能逐字量
 
 ```python
 def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
@@ -211,7 +211,7 @@ def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
 - `text` 以 `\n` 结尾：`split` 会产生最后一个空串，于是多一个空行。本作的文本没有这种结尾。
 - 复杂度是 O(行长²)（每次 `font.size` 都重新量整行）。对话正文每行几十字，可以接受；不要拿它去排几千字的长文。
 
-### 4.3 第 67–80 行：半透明面板的正确画法
+### 4.3 第 69–84 行：半透明面板的正确画法
 
 ```python
 def draw_panel(target, rect, *, color=COLOR_UI_PANEL, alpha=236,
@@ -237,11 +237,11 @@ pygame.draw.rect(target, (*COLOR_UI_PANEL, 236), rect)   # 错
 
 因为 `target`（屏幕）通常没有 per-pixel alpha。`pygame.draw` 遇到 alpha 分量时，要么忽略它画成不透明，要么写入一个不会被混合的 alpha 值。你不会得到"透出背后地图"的效果。
 
-**关键点**：透明度是在"离屏 Surface 的像素"上，混合发生在最后 `blit` 的那一刻。面板内部的文字是在面板画完之后、直接画到 `target` 上的（第 241 行起），所以文字不透明、清晰。
+**关键点**：透明度是在"离屏 Surface 的像素"上，混合发生在最后 `blit` 的那一刻。面板内部的文字是在面板画完之后、直接画到 `target` 上的（第 247 行起），所以文字不透明、清晰。
 
 `alpha` 的四个使用值：对话框 236（默认）、HUD 214、交互提示 226、历史面板 246。越大越不透明。
 
-### 4.4 第 83–103 行：键帽
+### 4.4 第 87–107 行：键帽
 
 ```python
 def draw_keycap(target, x, y, label, *, size=24, active=False) -> None:
@@ -261,7 +261,7 @@ def draw_keycap(target, x, y, label, *, size=24, active=False) -> None:
 
 这个函数很小，却是"UI 一致性"的关键：所有按键提示长得一样，玩家不用重新学习。
 
-### 4.5 第 106–121 行：`DialogueState` 的 8 个字段
+### 4.5 第 110–125 行：`DialogueState` 的 8 个字段
 
 ```python
 @dataclass
@@ -298,7 +298,7 @@ class DialogueState:
 - `text == ""` 时 `0 < 0` 为假，`typing` 是 `False`。但此时通常 `pending=True`，调用方会先判断 `pending`。
 - `open` 直接把 `visible_chars` 设成 `len(greeting)`，所以招呼语永远不是"打字中"。
 
-### 4.6 第 143–174 行：四个状态切换
+### 4.6 第 147–178 行：四个状态切换
 
 ```python
 def open(self, npc: NPC, greeting: str) -> None:
@@ -320,7 +320,7 @@ def close(self) -> None:
     self.state = None
 ```
 
-`state` 置 `None` 很重要。后台线程可能还在跑，等它回来时 `World._drain_replies` 会看到 `state is None` 并丢弃结果（`world.py:205-208`），不会把回复贴到一个已经关掉的框上。
+`state` 置 `None` 很重要。后台线程可能还在跑，等它回来时 `World._drain_replies` 会看到 `state is None` 并丢弃结果（`world.py:208-211`），不会把回复贴到一个已经关掉的框上。
 
 ```python
 def set_pending(self, player_text: str) -> None:
@@ -351,7 +351,7 @@ def set_reply(self, text: str, *, via_api: bool, reason: str) -> None:
 
 收到回复：写入正文，退出等待，**把 `elapsed` 和 `visible_chars` 清零**，于是这句话从头开始打字。如果忘了重置，新回复可能一上来就显示大半句。
 
-### 4.7 第 180–188 行：打字机按时间
+### 4.7 第 184–193 行：打字机按时间
 
 ```python
 def update(self, dt: float) -> None:
@@ -364,15 +364,15 @@ def update(self, dt: float) -> None:
     )
 ```
 
-`CHARS_PER_SECOND = 40`（第 133 行）。一秒 40 字，60 FPS 下每帧约 0.67 个字，所以实际是"每 1~2 帧多显示一个字"。
+`CHARS_PER_SECOND = 40`（第 137 行）。一秒 40 字，60 FPS 下每帧约 0.67 个字，所以实际是"每 1~2 帧多显示一个字"。
 
 `min(len(text), ...)` 防止超出；`int(...)` 向下取整，所以 `elapsed=0.01` 时还是 0 个字。
 
 **`pending` 时不推进**：正文是空的，推进也没意义；而且等待时间可能好几秒，不应该算进打字进度。
 
-`draw` 里"思考中"的三个点用的是 `pygame.time.get_ticks()`（第 282 行），不是 `elapsed`。所以即使 `update` 在 pending 时早退，点仍然会动——这是故意的。
+`draw` 里"思考中"的三个点用的是 `pygame.time.get_ticks()`（第 288 行），不是 `elapsed`。所以即使 `update` 在 pending 时早退，点仍然会动——这是故意的。
 
-### 4.8 第 190–216 行：按键协议
+### 4.8 第 195–221 行：按键协议
 
 ```python
 def handle_key(self, key: int) -> tuple[str, int] | None:
@@ -424,7 +424,7 @@ elif kind == "choice" and 0 <= index < len(PLAYER_LINES):
     self._start_reply(index)
 ```
 
-### 4.9 第 222–329 行：对话框的布局
+### 4.9 第 227–335 行：对话框的布局
 
 先看骨架（640 高的窗口）：
 
@@ -442,9 +442,9 @@ panel_rect = (30, 314, 900, 300)          # y = 640-326
 └──────────────────────────────────────────────────────────┘ y=614
 ```
 
-**面板**（227–228 行）：左右各留 30，底部留 26，高度 300。为什么是 `SCREEN_HEIGHT - 326` 而不是 `- 300`？因为要给底部留 26 像素空隙。
+**面板**（232–233 行）：左右各留 30，底部留 26，高度 300。为什么是 `SCREEN_HEIGHT - 326` 而不是 `- 300`？因为要给底部留 26 像素空隙。
 
-**头像**（231–236 行）：
+**头像**（236–242 行）：
 
 ```python
 portrait_rect = pygame.Rect(panel_rect.x + 18, panel_rect.y + 18, 86, 86)
@@ -458,7 +458,7 @@ target.blit(portrait, (portrait_rect.x + 11, portrait_rect.y + 3))
 
 为什么用 40 而不是 48？48 全放进去会把鞋也带上，头会显得很小。40 大约切到腰。
 
-**名字 / 住处 / 徽章**（239–260 行）：
+**名字 / 住处 / 徽章**（245–266 行）：
 
 - 名字 24px 粗体，位于头像右侧。
 - 住处 15px 灰色：`f"{home_name} · {name}的地盘"`。
@@ -466,7 +466,7 @@ target.blit(portrait, (portrait_rect.x + 11, portrait_rect.y + 3))
 
 徽章的 `topleft` 用 `panel_rect.right - badge_rect.width - 22` 算，所以文字多长都能贴右边。
 
-**正文**（263–289 行）：
+**正文**（269–295 行）：
 
 ```python
 body_font = load_font(18)
@@ -498,7 +498,7 @@ for line in wrap_text(body_font, shown, body_width):
 
 **只对已经显示的前缀做换行**，所以文字是一个字一个字"长"出来的。因为 `wrap_text` 是贪心的，前缀变长不会让前面的断行位置回退，视觉稳定。
 
-**选项**（291–311 行）：
+**选项**（297–317 行）：
 
 ```python
 option_top = panel_rect.bottom - 82
@@ -514,9 +514,9 @@ for index, (key_label, text) in enumerate(DIALOGUE_OPTIONS):
 
 两列两行：`index % 2` 决定左右，`index // 2` 决定上下。列间距是 `900//2 - 10 = 440`。所以 1/2 在左列，3/4 在右列。
 
-选项只在"不在等待、也不在打字"时出现；否则显示一行提示（294–299 行）。
+选项只在"不在等待、也不在打字"时出现；否则显示一行提示（300–305 行）。
 
-**底部原因**（313–329 行）：只在有 `reason` 且不在等待时显示，位置在面板右侧 `panel.right - 330`。映射：
+**底部原因**（319–335 行）：只在有 `reason` 且不在等待时显示，位置在面板右侧 `panel.right - 330`。映射：
 
 | `reason` | 显示 |
 | --- | --- |
@@ -528,7 +528,7 @@ for index, (key_label, text) in enumerate(DIALOGUE_OPTIONS):
 
 这是给学习/排查用的：玩家能一眼看出这次到底花没花钱。
 
-### 4.10 第 332–411 行：HUD 的三块
+### 4.10 第 338–417 行：HUD 的三块
 
 ```python
 title_rect = pygame.Rect(18, 16, 250, 66)          # 左上
@@ -536,14 +536,14 @@ status_rect = pygame.Rect(SCREEN_WIDTH - 300, 16, 282, 66)  # 右上
 hint_rect = pygame.Rect(18, SCREEN_HEIGHT - 44, 540, 30)    # 左下
 ```
 
-- **左上**：镇名"渔夫小镇"（26px 粗体）+ 当前地点（15px 金色）。地点由 `World._location_name()` 根据玩家坐标算出来（`world.py:309`）。
+- **左上**：镇名"渔夫小镇"（26px 粗体）+ 当前地点（15px 金色）。地点由 `World._location_name()` 根据玩家坐标算出来（`world.py:315`）。
 - **右上**：`engine.status_text`（在线/离线）+ `最近：{_reason_label(engine.last_reason)}`。状态颜色由 `engine.api_enabled` 决定。
 - **左下**：操作提示。只在对话框关闭时画（`if not dialogue_visible`），否则会被对话框盖住/显得拥挤。
 - **靠近 NPC**：底部中间浮一个"按 E 和 某某 交谈"的面板，宽度按文字宽度算（`+90` 给键帽和边距），自动居中。同样只在对话框关闭时出现。
 
 HUD 不接收 `dt`，也不保存游戏状态。它的 `draw` 是一组纯查询 + 绘制：给什么画什么。
 
-### 4.11 第 414–503 行：历史记录的遮罩与分页
+### 4.11 第 420–510 行：历史记录的遮罩与分页
 
 ```python
 if not self.visible:
@@ -585,7 +585,7 @@ self.offset = min(self.offset, max(0, len(events) - 1))
 
 但顺序有个小问题：钳制发生在 `end/start` 计算**之后**。如果 `offset` 因为同一帧内连按多次 ↓（或外部代码直接赋值）而大于 `len(events)`，这一帧会算出 `end=0, start=0`，画出空列表和"显示 1-0 / 共 N 条"，下一帧才恢复。正常手速很难触发，但按键事件在 `World` 里是逐帧批处理的，理论上按得够快就能撞上。
 
-**条目绘制**（475–494 行）：
+**条目绘制**（482–501 行）：
 
 ```python
 y = panel.y + 66
@@ -607,7 +607,7 @@ for event in visible:
 
 > **布局边界**：`PAGE_SIZE=5`、每条最多 3 行时，5 条大约需要 `5 × (22 + 3×22 + 8) = 480` 像素；而面板从 `y=126` 到 footer 之前只有约 `550-126=424` 像素。如果 5 条回复都很长，最后一条会压到下方的"显示 x-y / 共 N 条"上。这是分页常数和行数上限没有联动的结果。
 
-### 4.12 第 506–525 行：两个小翻译器
+### 4.12 第 513–532 行：两个小翻译器
 
 ```python
 def _format_time(value: str) -> str:
@@ -636,7 +636,7 @@ def _reason_label(reason: str) -> str:
     }.get(reason, reason)
 ```
 
-`api-error: timeout` 这类带后缀的原因用 `startswith` 统一处理；未知原因原样显示。`engine.last_reason` 初始是 `"idle"`（`dialogue_engine.py:122`），所以刚进游戏右上角显示"最近：还没有对话"。
+`api-error: timeout` 这类带后缀的原因用 `startswith` 统一处理；未知原因原样显示。`engine.last_reason` 初始是 `"idle"`（`dialogue_engine.py:124`），所以刚进游戏右上角显示"最近：还没有对话"。
 
 ### 4.13 四个常见坑
 
@@ -765,10 +765,10 @@ def _reason_label(reason: str) -> str:
 | --- | --- | --- |
 | 我依赖 | `settings.py` | 6 个 UI 颜色、`SCREEN_WIDTH/HEIGHT`、`load_font` |
 | 我依赖 | `game/sprites.py` | 只 import `NPC` 做类型标注；运行时读 `npc.name/home_name/frames` |
-| 我被调用 | `game/world.py:75-77` | 创建三个 UI 对象 |
-| 我被调用 | `game/world.py:104-118` | 键盘事件 |
-| 我被调用 | `game/world.py:192-193` | 每帧 `dialogue_box.update(dt)` |
-| 我被调用 | `game/world.py:267-275` | 绘制顺序：HUD → 对话框 → 历史 |
+| 我被调用 | `game/world.py:76-78` | 创建三个 UI 对象 |
+| 我被调用 | `game/world.py:105-119` | 键盘事件 |
+| 我被调用 | `game/world.py:194-195` | 每帧 `dialogue_box.update(dt)` |
+| 我被调用 | `game/world.py:272-280` | 绘制顺序：HUD → 对话框 → 历史 |
 | 我读取 | `dialogue_engine.py` | `status_text / api_enabled / last_reason / recent(40)` |
 | 我约定 | `world.py:37-41` | `PLAYER_LINES` 与选项前 3 项一一对应 |
 

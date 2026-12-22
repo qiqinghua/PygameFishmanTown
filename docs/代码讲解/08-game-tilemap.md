@@ -1,6 +1,6 @@
 # `game/tilemap.py`：地形、建筑、碰撞和"路到底通不通"
 
-> 文件位置：`game/tilemap.py` · 680 行 · 难度：★★★★☆
+> 文件位置：`game/tilemap.py` · 688 行 · 难度：★★★★☆
 >
 > 前置阅读：[02-settings.md](02-settings.md)（`TILE`、`MAP_COLS`、`MAP_ROWS`）、[07-game-art.md](07-game-art.md)（建筑/树/船的图从哪来）、[09-game-camera.md](09-game-camera.md)（镜头怎么取景）。
 >
@@ -139,29 +139,29 @@ screen.blit(
 | 88–122 | `Building` | 建筑数据；`rect/base_y/ensure_surface` |
 | 125–158 | `Boat` | 船数据；同样有 `rect/base_y/ensure_surface` |
 | 161–196 | `TownMap.__init__` | 出生点、NPC 站位、构造顺序 |
-| 202–206 | `_fill()` | 刷一块矩形地形，自动裁剪越界 |
-| 208–234 | `_build_terrain()` | 海、沙滩、河、主路、桥、支路、空地 |
-| 240–242 | `_add_solid()` | 登记一个碰撞矩形（复制一份） |
-| 243–332 | `_build_buildings()` | 四栋建筑 + 鱼箱/木板/画架装饰 |
-| 334–367 | `_build_boats()` | “归潮”和“小满号” |
-| 373–391 | `_is_free_for_decor()` | 装饰物能不能放在这一格 |
-| 393–404 | `_add_tree()` | 写 `TREE`，加树的可绘制物 |
-| 406–422 | `_add_fence_drawable()` | 根据左右邻居选横/竖栅栏 |
-| 424–437 | `_add_rock()` | 石头；碰撞矩形比图小 |
-| 439–479 | `_build_nature()` | 手工树位、两遍法栅栏、石头 |
-| 485–532 | `_render_ground()` | 预渲染地面 + 水岸泡沫 |
-| 534–542 | `_paint_grass()` | 棋盘式深浅 + 草叶 |
-| 544–554 | `_paint_sand()` | 沙粒 + 偶尔贝壳 |
-| 556–564 | `_paint_water()` | 横向暗纹 + 亮色水波 |
-| 566–574 | `_paint_road()` | 土路 + 小石子 + 上边缘压暗 |
-| 576–586 | `_paint_bridge()` | 木板缝、纵梁、钉子 |
-| 592–595 | `tile_at()` | 越界一律当水 |
-| 597–604 | `tile_walkable()` | 格子中心能不能站（BFS 用） |
-| 606–629 | `rect_walkable()` | 脚底矩形能不能放（玩家用） |
-| 635–656 | `reachable_tiles()` | 从出生点 BFS |
-| 658–665 | `npc_reachable()` | NPC 自己或上下左右一格可达 |
-| 667–677 | `_validate_geometry()` | 开发期自检，出错直接抛异常 |
-| 679–680 | `building_for()` | `npc_id → Building` 或 `None` |
+| 202–207 | `_fill()` | 刷一块矩形地形，自动裁剪越界 |
+| 209–235 | `_build_terrain()` | 海、沙滩、河、主路、桥、支路、空地 |
+| 241–243 | `_add_solid()` | 登记一个碰撞矩形（复制一份） |
+| 244–333 | `_build_buildings()` | 四栋建筑 + 鱼箱/木板/画架装饰 |
+| 335–368 | `_build_boats()` | “归潮”和“小满号” |
+| 374–392 | `_is_free_for_decor()` | 装饰物能不能放在这一格 |
+| 394–405 | `_add_tree()` | 写 `TREE`，加树的可绘制物 |
+| 407–423 | `_add_fence_drawable()` | 根据左右邻居选横/竖栅栏 |
+| 425–438 | `_add_rock()` | 石头；碰撞矩形比图小 |
+| 440–480 | `_build_nature()` | 手工树位、两遍法栅栏、石头 |
+| 486–535 | `_render_ground()` | 预渲染地面 + 水岸泡沫 |
+| 537–545 | `_paint_grass()` | 棋盘式深浅 + 草叶 |
+| 547–557 | `_paint_sand()` | 沙粒 + 偶尔贝壳 |
+| 559–567 | `_paint_water()` | 横向暗纹 + 亮色水波 |
+| 569–577 | `_paint_road()` | 土路 + 小石子 + 上边缘压暗 |
+| 579–589 | `_paint_bridge()` | 木板缝、纵梁、钉子 |
+| 595–598 | `tile_at()` | 越界一律当水 |
+| 600–608 | `tile_walkable()` | 格子中心能不能站（BFS 用） |
+| 610–635 | `rect_walkable()` | 脚底矩形能不能放（玩家用） |
+| 641–663 | `reachable_tiles()` | 从出生点 BFS |
+| 665–673 | `npc_reachable()` | NPC 自己或上下左右一格可达 |
+| 675–685 | `_validate_geometry()` | 开发期自检，出错直接抛异常 |
+| 687–688 | `building_for()` | `npc_id → Building` 或 `None` |
 
 ---
 
@@ -342,7 +342,7 @@ self._validate_geometry()   # 6. 自检
 
 一个具体的例子：`_build_nature()` 里的 `_is_free_for_decor()` 会查 `self.solid_rects`。如果建筑还没登记碰撞，树就会觉得"这块草地空的"，种下去之后 `_add_solid` 才把建筑矩形加进来——树已经在建筑里面了。
 
-### 4.5 第 202–234 行：`_fill()` 和整个地形
+### 4.5 第 202–235 行：`_fill()` 和整个地形
 
 `_fill()` 是一个带裁剪的矩形刷子：
 
@@ -396,7 +396,7 @@ self._fill(30, 25, 2, 3, ROAD)                      # 画室门前
 
 **为什么海要留到第 38 行？** 因为镜头有边界钳制。地图高 `38×32=1216`，窗口高 640，镜头最大 y 是 `1216-640=576`。玩家站在第 30 行（y≈960）时，镜头理想位置是 `960-320=640`，被钳到 576，玩家在屏幕上大约 y=384，不会被底部对话框挡住。如果地图只到第 31 行（高 992），镜头最大 y 只有 352，玩家会被压到屏幕底部 y≈608，正好被对话框盖住。多出来的 7 行海不是为了好看，是为了给镜头留出"往上让"的空间。
 
-### 4.6 第 240–332 行：四栋建筑和纯装饰
+### 4.6 第 241–333 行：四栋建筑和纯装饰
 
 `_add_solid()` 只做一件事：
 
@@ -467,7 +467,7 @@ self.drawables.append(Drawable(surface=easel, x=39*TILE+2, y=27*TILE+8,
 
 注意这些装饰写在 `_build_buildings()` 里，而不是 `_build_nature()`。方法名有点不准，但无伤大雅；读的时候知道"这里也放了几件小东西"就行。
 
-### 4.7 第 334–367 行：两条船
+### 4.7 第 335–368 行：两条船
 
 ```python
 chen_boat = Boat(
@@ -489,7 +489,7 @@ lin_boat = Boat(
 
 两条船都走和建筑一样的流程：`ensure_surface()` → `boats.append()` → `_add_solid(boat.rect)` → `drawables.append(...)`。所以船也是实体，玩家不能从船上走过去。
 
-### 4.8 第 373–479 行：树、栅栏、石头的放置规则
+### 4.8 第 374–480 行：树、栅栏、石头的放置规则
 
 `_is_free_for_decor(col, row)` 有四个条件：
 
@@ -592,7 +592,7 @@ self.drawables.append(Drawable(surface=rock, x=col*TILE, y=row*TILE+8,
 - 这是为了"脚可以稍微压到石头边缘"，走起来不会隔空卡住；
 - 石头和建筑/船一样进 `solid_rects`，所以 F3 会画红框。
 
-### 4.9 第 485–586 行：地面预渲染
+### 4.9 第 486–589 行：地面预渲染
 
 `_render_ground()` 建一张不透明大图：
 
@@ -601,7 +601,7 @@ surface = pygame.Surface((self.width * TILE, self.height * TILE)).convert()
 ```
 
 - 没有 `SRCALPHA`，因为它是底层背景，不需要透明；
-- `.convert()` 把格式转成和显示 Surface 一致，blit 更快；它要求已经 `set_mode()`，所以测试里也要先建一个 dummy display（`tests/test_map.py:24`）。
+- `.convert()` 把格式转成和显示 Surface 一致，blit 更快；它要求已经 `set_mode()`，所以测试里也要先建一个 dummy display（`tests/test_map.py:25`）。
 
 然后逐格画：
 
@@ -664,7 +664,7 @@ for row in range(self.height):
 
 四条边分别判断：上是水就画上边，下是水就画下边，左右同理。地图边缘不画（`row > 0` / `col + 1 < width`），因为外面没有"岸"。泡沫在所有地形画完之后统一加，所以会盖在水格边缘，形成一条 2 像素的浅色线。
 
-### 4.10 第 592–629 行：两种碰撞
+### 4.10 第 595–635 行：两种碰撞
 
 ```python
 def tile_at(self, col, row):
@@ -736,7 +736,7 @@ def rect_walkable(self, rect):
 
 `sprites.Player._can_stand()` 构造脚底矩形（`20×12`，`settings.py:50-51`），然后调用 `town_map.rect_walkable(feet)`；如果还有 NPC，再检查 `feet.colliderect(npc.feet_rect)`。所以玩家能贴着墙滑，BFS 却可能认为那一格"不能站"——这是两套精度不同的正常结果。
 
-### 4.11 第 635–680 行：BFS、NPC 可达和自检
+### 4.11 第 641–688 行：BFS、NPC 可达和自检
 
 `reachable_tiles()`：
 

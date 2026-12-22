@@ -1,6 +1,6 @@
 # `game/world.py`：把七个模块组装成一帧画面
 
-> 文件位置：`game/world.py` · 400 行 · 难度：★★★★★
+> 文件位置：`game/world.py` · 406 行 · 难度：★★★★★
 >
 > 前置阅读：[`main.py`](01-main.md)、[`game/tilemap.py`](08-game-tilemap.md)、[`game/sprites.py`](10-game-sprites.md)、[`game/ui.py`](11-game-ui.md)、[`dialogue_engine.py`](06-dialogue_engine.md)
 >
@@ -42,7 +42,7 @@ World.__init__
 
 - **组装（composition）**：`World` 不继承任何东西，只把别的对象存成属性再调用。灵活，但创建顺序、属性名、方法签名都成了隐式契约——本篇大多数"为什么"都来自这里。
 - **三套坐标**：格子（1 格 = 32 像素，如 `spawn_tile`）→ 世界像素（如玩家 `x=624`）→ 屏幕像素（世界坐标减 `camera.ix/iy`）。`World` 正好是三者的交汇点。
-- **脚底中心与 `base_y`**：角色 `(x, y)` 是脚底中心，不是精灵中心；`feet_rect` 只有 20×12（`sprites.py:75-82`），`base_y` 直接返回 `self.y`（`sprites.py:85-87`）。它既是"踩地高度"，也是遮挡排序键。
+- **脚底中心与 `base_y`**：角色 `(x, y)` 是脚底中心，不是精灵中心；`feet_rect` 只有 20×12（`sprites.py:75-84`），`base_y` 直接返回 `self.y`（`sprites.py:87-89`）。它既是"踩地高度"，也是遮挡排序键。
 - **线程 + 队列**：`DialogueEngine.say()` 可能等十几秒，主线程不能直接调。做法是后台线程算完把结果放进 `queue.Queue`，主线程每帧 `get_nowait()` 取一次。`Queue` 内部有锁；共享普通变量则要自己加锁。
 
 ---
@@ -54,24 +54,24 @@ World.__init__
 | 1–10 | docstring | 三个方法 + "最适合顺着读" |
 | 12–34 | 导入 | 注意 `queue` / `threading` / `math` |
 | 36–41 | `PLAYER_LINES` | 三个话题，对应 UI 前三个选项 |
-| 44–89 | `__init__` | 核心：创建顺序 |
-| 95–132 | `handle_event` | QUIT → KEYDOWN → 历史 → 对话 → 游玩 |
-| 134–137 | `_open_dialogue` | 本地招呼语，不花 token |
-| 139–160 | `_start_reply` | 开 daemon 线程，结果进 queue |
-| 166–193 | `update` | FPS → 取结果 → 找 NPC → 移动 → 镜头 → UI |
-| 195–221 | `_drain_replies` | 非阻塞取结果、归属校验、兜底 |
-| 223–231 | `_find_near_npc` | 54 像素内取最近 |
-| 237–278 | `draw` | 地面 → y 排序 → 名字 → UI → 调试 |
-| 280–303 | 名字牌 / 感叹号 | 剔除、半透明、正弦浮动 |
-| 309–343 | `_location_name` | 七级地点判定 |
-| 345–387 | `_draw_debug` | F3 红/黄/绿线框 |
-| 393–400 | `prepare_screenshot` | 推进一帧、对镜头、可选开对话 |
+| 44–90 | `__init__` | 核心：创建顺序 |
+| 96–133 | `handle_event` | QUIT → KEYDOWN → 历史 → 对话 → 游玩 |
+| 135–138 | `_open_dialogue` | 本地招呼语，不花 token |
+| 140–162 | `_start_reply` | 开 daemon 线程，结果进 queue |
+| 168–195 | `update` | FPS → 取结果 → 找 NPC → 移动 → 镜头 → UI |
+| 197–224 | `_drain_replies` | 非阻塞取结果、归属校验、兜底 |
+| 226–234 | `_find_near_npc` | 54 像素内取最近 |
+| 240–283 | `draw` | 地面 → y 排序 → 名字 → UI → 调试 |
+| 285–309 | 名字牌 / 感叹号 | 剔除、半透明、正弦浮动 |
+| 315–349 | `_location_name` | 七级地点判定 |
+| 351–393 | `_draw_debug` | F3 红/黄/绿线框 |
+| 399–406 | `prepare_screenshot` | 推进一帧、对镜头、可选开对话 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 45–89 行：组装顺序就是依赖图
+### 4.1 第 45–90 行：组装顺序就是依赖图
 
 ```python
 self.town_map = TownMap()
@@ -82,27 +82,27 @@ self.player = Player(spawn_col * TILE + TILE / 2,
                      spawn_row * TILE + TILE - 6)
 ```
 
-四步不能换：先有地图才有 `spawn_tile`、`npc_tiles`、`building_for()`、`ground_surface`；先有角色数据，引擎才能收到 `Character` 列表、NPC 才能取 `identity.name`；先有玩家坐标，`Camera.snap_to()` 才有目标；先有 `DialogueBox/HUD`，事件和绘制才有对象可调。`TILE/2` 把格子中心转成像素；`TILE-6` 让脚底中心停在格子底边上方 6 像素，脚盒底边于是落在格线上方 4 像素，不会压进下一格。NPC 用同一公式（`world.py:66-67`），所以所有角色踩在同一条水平线上。
+四步不能换：先有地图才有 `spawn_tile`、`npc_tiles`、`building_for()`、`ground_surface`；先有角色数据，引擎才能收到 `Character` 列表、NPC 才能取 `identity.name`；先有玩家坐标，`Camera.snap_to()` 才有目标；先有 `DialogueBox/HUD`，事件和绘制才有对象可调。`TILE/2` 把格子中心转成像素；`TILE-6` 让脚底中心停在格子底边上方 6 像素，脚盒底边于是落在格线上方 4 像素，不会压进下一格。NPC 用同一公式（`world.py:67-68`），所以所有角色踩在同一条水平线上。
 
-NPC 由 `npc_tiles.items()` 驱动（`world.py:58-70`）：键是 `character_id`，值是格子坐标；`building_for(id)` 只是查 `buildings` 字典（`tilemap.py:679-680`），查不到就退回"渔夫小镇"。这里没有写死任何居民名字，加人只改 `data.py` 和 `tilemap.py` 的配置。最后 `Camera(MAP_COLS*TILE, MAP_ROWS*TILE)`：44×38 格 = 1408×1216，比 960×640 的窗口大，镜头才有移动空间。`snap_to` 必须早于第一次 `draw`，否则镜头从 `(0, 0)` 开始，前几帧会看到画面从左上角飞到玩家身上。
+NPC 由 `npc_tiles.items()` 驱动（`world.py:59-71`）：键是 `character_id`，值是格子坐标；`building_for(id)` 只是查 `buildings` 字典（`tilemap.py:687-688`），查不到就退回"渔夫小镇"。这里没有写死任何居民名字，加人只改 `data.py` 和 `tilemap.py` 的配置。最后 `Camera(MAP_COLS*TILE, MAP_ROWS*TILE)`：44×38 格 = 1408×1216，比 960×640 的窗口大，镜头才有移动空间。`snap_to` 必须早于第一次 `draw`，否则镜头从 `(0, 0)` 开始，前几帧会看到画面从左上角飞到玩家身上。
 
-第 82–89 行建立 `queue`、`_pending`、`_pending_npc_id`、`debug`、两个字体和 FPS。`_pending` 表示"有一轮回复在路上"；`_pending_npc_id` 只写不读（见 4.9），真正用于归属校验的是队列里的 `npc_id`。
+第 83–90 行建立 `queue`、`_pending`、`_pending_npc_id`、`debug`、两个字体和 FPS。`_pending` 表示"有一轮回复在路上"；`_pending_npc_id` 只写不读（见 4.9），真正用于归属校验的是队列里的 `npc_id`。
 
 ### 4.2 第 36–41 行：三条台词，四个选项
 
-`PLAYER_LINES` 只有三条，`ui.DIALOGUE_OPTIONS` 有四条（`ui.py:39-44`）。1/2/3 分别调用 `_start_reply(0/1/2)`；第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:211-215`），不经过引擎。
+`PLAYER_LINES` 只有三条，`ui.DIALOGUE_OPTIONS` 有四条（`ui.py:39-44`）。1/2/3 分别调用 `_start_reply(0/1/2)`；第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:216-220`），不经过引擎。
 
-因此第 116 行的 `0 <= index < len(PLAYER_LINES)` 是第二道保险：UI 当前只会给 0–2，但若以后多返回一个越界索引，世界层会安静忽略，而不是 `IndexError` 崩游戏。代价是两份文案重复，改了一边忘了另一边，玩家看到的选项和 NPC 听到的话就会不一致。
+因此第 117 行的 `0 <= index < len(PLAYER_LINES)` 是第二道保险：UI 当前只会给 0–2，但若以后多返回一个越界索引，世界层会安静忽略，而不是 `IndexError` 崩游戏。代价是两份文案重复，改了一边忘了另一边，玩家看到的选项和 NPC 听到的话就会不一致。
 
-### 4.3 第 95–132 行：事件优先级
+### 4.3 第 96–133 行：事件优先级
 
 `QUIT` 最先，保证点关闭按钮永远能退出；然后只收 `KEYDOWN`，避免后续访问不存在的 `event.key`；接着是 `history.visible` → `dialogue.visible` → 正常游玩。历史必须先于对话框：`draw` 里历史画在对话框之上，输入必须给最上面的层，否则"看着记录按 1"会触发被盖住的对话。对话框层里 `Esc` 是关对话、数字是选项；正常游玩层里 `Esc` 退出、`F3` 切调试、`H` 开记录、`E`/空格和最近 NPC 说话。
 
-返回协议只有 `"quit"` 和 `None`，`main.py:115` 只比较前者。不要在这里 `sys.exit()`，否则截图模式和测试无法复用 `World`。
+返回协议只有 `"quit"` 和 `None`，`main.py:127` 只比较前者。不要在这里 `sys.exit()`，否则截图模式和测试无法复用 `World`。
 
-### 4.4 第 134–160 行：招呼语本地生成，回复走线程
+### 4.4 第 135–162 行：招呼语本地生成，回复走线程
 
-`_open_dialogue` 调 `engine.greeting(character)`，它只是 `greeting_line(character)`（`dialogue_engine.py:148-150`），纯本地、瞬间返回、不花 token。`DialogueBox.open` 把 `visible_chars` 直接设为全文长度（`ui.py:143-151`），玩家走过来立刻能选话题。
+`_open_dialogue` 调 `engine.greeting(character)`，它只是 `greeting_line(character)`（`dialogue_engine.py:150-152`），纯本地、瞬间返回、不花 token。`DialogueBox.open` 把 `visible_chars` 直接设为全文长度（`ui.py:147-155`），玩家走过来立刻能选话题。
 
 `_start_reply` 先检查 `_pending` 和 `state`，取出 NPC 和台词，`set_pending` 后置 `_pending = True`，再启动：
 
@@ -118,15 +118,15 @@ threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
 四个设计点：先 `set_pending` 再开线程，UI 立刻显示"思考中"，同时挡住连点；worker 只碰纯 Python 对象，**绝不碰 pygame/Surface/字体/`dialogue_box`**；异常也进队列，变成一句游戏内提示；`daemon=True` 让关窗口时进程不被这个线程拖住，代价是正在写的日志最后一行可能丢。
 
-### 4.5 第 166–193 行：一帧的五步
+### 4.5 第 168–195 行：一帧的五步
 
 `_drain_replies()` 放在最前：回复若已到，`set_reply` 会在本帧 `draw` 之前装好文字；放到 `draw` 之后就会多显示一帧"思考中"。这就是"先 drain 再画"的意义。
 
-接着重算 `near_npc`（只有 4 次距离计算）。对话可见时**不调用** `player.update`，所以不读方向键、完全冻结；但仍调用 `update_animation`，让状态落到站立帧。NPC 不冻结，`near` 为真就转头看玩家（`sprites.py:229-235`）。摄像机始终 `follow`，对话时只是把残余插值走完。最后只有对话框可见才 `dialogue_box.update(dt)`；`pending` 时它直接返回（`ui.py:180-188`），"思考中"的点是在 `draw` 里用 `get_ticks()` 动的。
+接着重算 `near_npc`（只有 4 次距离计算）。对话可见时**不调用** `player.update`，所以不读方向键、完全冻结；但仍调用 `update_animation`，让状态落到站立帧。NPC 不冻结，`near` 为真就转头看玩家（`sprites.py:236-242`）。摄像机始终 `follow`，对话时只是把残余插值走完。最后只有对话框可见才 `dialogue_box.update(dt)`；`pending` 时它直接返回（`ui.py:184-193`），"思考中"的点是在 `draw` 里用 `get_ticks()` 动的。
 
-注意边界不一致：NPC 转头用 `<= INTERACT_DISTANCE`（第 185 行），`_find_near_npc` 用严格 `<`（第 228 行）。正好 54.0 像素时 NPC 会转头但没有交互提示；浮点距离几乎不会精确相等，实际影响可忽略，但读代码时要知道。
+注意边界不一致：NPC 转头用 `<= INTERACT_DISTANCE`（第 187 行），`_find_near_npc` 用严格 `<`（第 231 行）。正好 54.0 像素时 NPC 会转头但没有交互提示；浮点距离几乎不会精确相等，实际影响可忽略，但读代码时要知道。
 
-### 4.6 第 195–221 行：取回结果的三道检查
+### 4.6 第 197–224 行：取回结果的三道检查
 
 `get_nowait()` 不阻塞，队列空就抛 `queue.Empty` 并返回。取到后**先清 `_pending`**，再验证：对话框还开着吗？`state.npc.character_id` 和队列里的 `npc_id` 一致吗？不一致就丢弃。顺序很关键——即使对话框已关或换了人，也必须解锁，否则下一轮永远发不出去。
 
@@ -134,23 +134,23 @@ threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
 还有一个更窄的竞态：关掉 A 的对话、回复到达前又立刻打开 A。此时 `visible` 为真、id 也匹配，旧回复会贴到新招呼语上。队列只带 `character_id`，分不清同一 NPC 的上一次会话；彻底修需要给每次请求加递增的 session token。
 
-### 4.7 第 237–278 行：绘制顺序
+### 4.7 第 240–283 行：绘制顺序
 
-地面只 blit 摄像机对应的 960×640 区域，而不是逐格画 1408×1216。然后把 `town_map.drawables`、`npcs`、`player` 合成一个列表，按 `base_y` 升序排：**y 越大越靠下，越晚画，越在前面**。建筑的 `base_y` 是 `rect.bottom`（`tilemap.py:109-111`），树是格子底边（`tilemap.py:401`），角色是脚底。排序稳定，所以同高度时地图物件先画、NPC 次之、玩家最后，玩家会压在 NPC 上。第 258 行的 `hasattr(item, "draw")` 是防御：当前元素都有 `draw`，以后塞进纯数据对象会被安静跳过——排查"东西没出现"时先看这里。
+地面只 blit 摄像机对应的 960×640 区域，而不是逐格画 1408×1216。然后把 `town_map.drawables`、`npcs`、`player` 合成一个列表，按 `base_y` 升序排：**y 越大越靠下，越晚画，越在前面**。建筑的 `base_y` 是 `rect.bottom`（`tilemap.py:109-111`），树是格子底边（`tilemap.py:402`），角色是脚底。排序稳定，所以同高度时地图物件先画、NPC 次之、玩家最后，玩家会压在 NPC 上。第 263 行的 `hasattr(item, "draw")` 是防御：当前元素都有 `draw`，以后塞进纯数据对象会被安静跳过——排查"东西没出现"时先看这里。
 
-名字标签在所有角色之后画（第 262–264 行）。若跟着 NPC 一起排序，NPC 站树后时名字会被树冠盖住，玩家找不到人；代价是名字浮在屋顶/树冠上，牺牲一点纵深。这里明确选择"可读性优先"。
+名字标签在所有角色之后画（第 267–269 行）。若跟着 NPC 一起排序，NPC 站树后时名字会被树冠盖住，玩家找不到人；代价是名字浮在屋顶/树冠上，牺牲一点纵深。这里明确选择"可读性优先"。
 
 最后 HUD → 对话框 → 历史 → 调试层，后画的盖住先画的：对话框盖住底部提示，历史盖住对话框，F3 线框盖住一切，方便确认碰撞盒位置。`history.draw(screen, self.engine.recent(40))` 每帧都会复制 40 条事件，即使记录没打开；量很小，但知道这一点有助于理解性能。
 
-### 4.8 第 280–343 行：名字、感叹号、地点名
+### 4.8 第 285–349 行：名字、感叹号、地点名
 
-名字牌用 `npc.name_anchor(camera)` 得到屏幕坐标再上移 54（`sprites.py:129-132`）。超出屏幕 ±100 像素直接跳过；牌子是 `SRCALPHA` 半透明底加居中文字，颜色 `(20,28,38,190)`、圆角 4。感叹号用 `int(math.sin(pygame.time.get_ticks()/220.0)*3)` 做 ±3 像素浮动，不依赖 `dt`，掉帧也不会跳变；`int()` 保证像素对齐。对话框打开时直接返回，避免和面板同时出现。
+名字牌用 `npc.name_anchor(camera)` 得到屏幕坐标再上移 54（`sprites.py:132-135`）。超出屏幕 ±100 像素直接跳过；牌子是 `SRCALPHA` 半透明底加居中文字，颜色 `(20,28,38,190)`、圆角 4。感叹号用 `int(math.sin(pygame.time.get_ticks()/220.0)*3)` 做 ±3 像素浮动，不依赖 `dt`，掉帧也不会跳变；`int()` 保证像素对齐。对话框打开时直接返回，避免和面板同时出现。
 
 `_location_name` 的顺序是刻意的：木栈桥（18≤x≤21 且 y≥31）→ 石桥（21≤x≤24 且 15≤y≤17）→ 南滩（y≥28）→ 桥南路口（18≤x≤20 且 17≤y≤21）→ 最近建筑（中心距离 <4 格 =128 像素）→ 主路（15≤y≤17）→ "渔夫小镇"。木栈桥在南滩的大范围里、石桥在主路的横带里，所以特殊区域必须先判，否则永远轮不到。建筑用中心而不是门口，站屋后也会显示它的名字；阈值太小会让镇中心大量区域落到"主路/默认"。
 
-### 4.9 第 345–400 行：调试层、截图与四个坑
+### 4.9 第 351–406 行：调试层、截图与四个坑
 
-F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（建筑、船、树、石头等不可走实体），**黄**=NPC 的 `feet_rect`，**绿**=玩家 `feet_rect`（线宽 2）。世界坐标统一 `.move(-camera.ix, -camera.iy)`。左下角显示 FPS、玩家格坐标和 `len(reachable_tiles())`；最后一项每次重跑 BFS（`tilemap.py:635-656`），1672 格还要逐格碰撞检测，只适合调试。`prepare_screenshot` 则 `update(0.016, keys)` 推进一帧，`snap_to` 对准玩家，可选打开**列表第一个 NPC** 的对话框并把 `visible_chars` 拉满。它不把镜头移向该 NPC，所以第一个 NPC 离出生点远时，截图里只有对话框没有人——已知取舍。
+F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（建筑、船、树、石头等不可走实体），**黄**=NPC 的 `feet_rect`，**绿**=玩家 `feet_rect`（线宽 2）。世界坐标统一 `.move(-camera.ix, -camera.iy)`。左下角显示 FPS、玩家格坐标和 `len(reachable_tiles())`；最后一项每次重跑 BFS（`tilemap.py:641-663`），1672 格还要逐格碰撞检测，只适合调试。`prepare_screenshot` 则 `update(0.016, keys)` 推进一帧，`snap_to` 对准玩家，可选打开**列表第一个 NPC** 的对话框并把 `visible_chars` 拉满。它不把镜头移向该 NPC，所以第一个 NPC 离出生点远时，截图里只有对话框没有人——已知取舍。
 
 四个常见坑：① 在 worker 里碰 pygame（显示/字体资源非线程安全，轻则花屏重则崩溃）；② 直接改 `dialogue_box.state` 而不走 `set_pending/set_reply`（`pending` 和 `visible_chars` 会失真，表现为永远思考或整句瞬显）；③ 忘了在 `_drain_replies` 把 `_pending` 清回 `False`（后续所有选项变成哑巴，UI 有选项但按了没反应）；④ 排序键写成 `item.y`（`Actor` 恰好相同看不出，`Drawable.y` 是贴图顶部，房子会按屋顶排序，角色像浮在屋顶上）。
 
@@ -160,7 +160,7 @@ F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（
 
 ## 5. 关键函数逐个拆
 
-**`__init__(self) -> None`**：无参数、无返回。副作用很重：预渲染地面、读角色、`DialogueEngine` 读日志与 API 状态、加载字体缓存。边界：必须在 `set_mode()` 之后调用（`convert()` 需要显示 Surface）；`npc_tiles` 的 id 必须都在 `characters` 里，否则第 60 行 `KeyError`。
+**`__init__(self) -> None`**：无参数、无返回。副作用很重：预渲染地面、读角色、`DialogueEngine` 读日志与 API 状态、加载字体缓存。边界：必须在 `set_mode()` 之后调用（`convert()` 需要显示 Surface）；`npc_tiles` 的 id 必须都在 `characters` 里，否则第 61 行 `KeyError`。
 
 **`handle_event(event) -> str | None`**：输入一个 pygame 事件；返回 `"quit"` 或 `None`。副作用是切换 `debug/history`、开关对话、可能启动线程。边界：只认 `QUIT`/`KEYDOWN`；历史可见时吞掉一切按键；对话 `pending` 时只有 Esc 有效；正常游玩 `Esc` 直接退出。
 
@@ -188,7 +188,7 @@ F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（
 | 我调用 | `dialogue_engine.py` | `greeting()`（本地）、`say()`（**必须后台**）、`recent()`、`status_text`、`last_reason` |
 | 我被调用 | `main.py` | 只依赖 `handle_event/update/draw`；截图用 `prepare_screenshot`，启动读 `engine.status_text` |
 
-三个容易忽略的耦合：**ID 三处对齐**（`Character.id`、`npc_tiles` 键、`buildings` 的 `npc_id` 必须同一套字符串，少一个 `KeyError`，多一个不出现）；**`look_id` 就是 `character_id`**（`sprites.py:224` 决定用哪套像素画，改 id 可能改外观）；**UI 状态只能走方法**（唯一例外是截图时直接设 `visible_chars`）。
+三个容易忽略的耦合：**ID 三处对齐**（`Character.id`、`npc_tiles` 键、`buildings` 的 `npc_id` 必须同一套字符串，少一个 `KeyError`，多一个不出现）；**`look_id` 就是 `character_id`**（`sprites.py:231` 决定用哪套像素画，改 id 可能改外观）；**UI 状态只能走方法**（唯一例外是截图时直接设 `visible_chars`）。
 
 ---
 
@@ -230,7 +230,7 @@ self.player.speed = PLAYER_SPEED * 1.6 if self.running else PLAYER_SPEED
 
 `Player.update` 里位移是 `speed*dt`、碰撞按新位置检测，所以跑快也不会穿墙。想想：对话中按 Q 该不该生效？当前事件分支会吞掉它。
 
-**练习 2（中等）：对话时隐藏 NPC 名字。** 现在名字统一在 `world.py:262-263` 画：
+**练习 2（中等）：对话时隐藏 NPC 名字。** 现在名字统一在 `world.py:267-268` 画：
 
 ```python
 speaking = self.dialogue_box.state.npc if self.dialogue_box.visible else None
@@ -276,12 +276,12 @@ while True:
 `snap_to` 需要玩家坐标；先建摄像机只能放在 `(0,0)`，前几帧镜头会从角落飞过来。`HUD.draw` 每次读 `engine.status_text` 和 `last_reason`，所以引擎必须先存在。`__init__` 的顺序本质上是依赖图的拓扑排序。
 </details>
 
-**Q2.** UI 有 4 个选项，为什么 `PLAYER_LINES` 只有 3 条？第 116 行的检查防什么？
+**Q2.** UI 有 4 个选项，为什么 `PLAYER_LINES` 只有 3 条？第 117 行的检查防什么？
 
 <details>
 <summary>答案</summary>
 
-第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:211-215`），不经过 `_start_reply`。范围检查防的是未来 UI 或调用方返回越界索引，避免 `PLAYER_LINES[3]` 抛 `IndexError`；它是防御，不是当前会走到的分支。
+第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:216-220`），不经过 `_start_reply`。范围检查防的是未来 UI 或调用方返回越界索引，避免 `PLAYER_LINES[3]` 抛 `IndexError`；它是防御，不是当前会走到的分支。
 </details>
 
 **Q3.** 历史和对话框同时可见时，为什么先判断 `history.visible`？

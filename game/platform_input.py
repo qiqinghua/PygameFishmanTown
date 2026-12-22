@@ -83,6 +83,8 @@ def detach_ime() -> bool:
         if not hwnd:
             return False
 
+        # 声明 ctypes 参数/返回类型，尤其避免 64 位窗口句柄被误截断。
+        # HWND 是窗口句柄，HANDLE 是输入法上下文句柄。
         imm32 = ctypes.WinDLL("imm32")
         imm32.ImmAssociateContext.argtypes = [wintypes.HWND, wintypes.HANDLE]
         imm32.ImmAssociateContext.restype = wintypes.HANDLE
@@ -100,6 +102,7 @@ def enable_ime() -> bool:
 
     返回是否成功恢复了 Windows 输入法；其他系统会正常开启 SDL 文本输入。
     """
+    # global 表示修改模块级状态，而不是创建同名局部变量。
     global _text_input_active
     _text_input_active = True
 

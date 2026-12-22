@@ -1,6 +1,6 @@
 # `game/platform_input.py`：把中文输入法从游戏窗口上摘下来
 
-> 文件位置：`game/platform_input.py` · 162 行 · 难度：★★★☆☆
+> 文件位置：`game/platform_input.py` · 165 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`01-main.md`](01-main.md)（启动顺序、事件循环）。第 12 篇 [`12-game-world.md`](12-game-world.md) 可以稍后再看，本篇不依赖它。
 >
@@ -107,7 +107,7 @@ imm32.ImmAssociateContext(hwnd, None)   # 真正调用
 
 `pygame.WINDOWFOCUSGAINED` 表示"窗口重新获得了键盘焦点"——你 Alt+Tab 切走再切回来时会触发。
 
-为什么它重要？因为 **SDL / Windows 可能在窗口重新激活时把输入法上下文又挂回去**。如果只在启动时摘一次，切出去喝口水再回来，`WASD` 又死了。所以 `main.py:112-113` 在每次焦点事件里再调一次 `detach_ime()`。
+为什么它重要？因为 **SDL / Windows 可能在窗口重新激活时把输入法上下文又挂回去**。如果只在启动时摘一次，切出去喝口水再回来，`WASD` 又死了。所以 `main.py:124-125` 在每次焦点事件里再调一次 `detach_ime()`。
 
 ### 2.6 平台守卫
 
@@ -133,11 +133,11 @@ if sys.platform != "win32" or _text_input_active:
 | 50–52 | `IACE_DEFAULT` | `ImmAssociateContextEx` 恢复默认上下文用的常量 `0x0010` |
 | 54–56 | `_text_input_active` | 模块级状态：当前是不是"正在用输入框" |
 | 59–64 | `_get_hwnd()` | 从 pygame 拿 Windows 窗口句柄，失败返回 `None` |
-| 67–95 | `detach_ime()` | 把输入法从窗口上摘下来；输入中则 no-op |
-| 98–133 | `enable_ime()` | 打开输入框时：开 SDL 文本输入 + 挂回输入法 |
-| 136–146 | `disable_ime()` | 关闭输入框时：关 SDL 文本输入 + 摘掉输入法 |
-| 149–154 | `place_ime_window()` | 把候选框放到输入框附近 |
-| 157–162 | `prepare_input()` | 启动入口，等价于 `disable_ime()` |
+| 67–97 | `detach_ime()` | 把输入法从窗口上摘下来；输入中则 no-op |
+| 100–136 | `enable_ime()` | 打开输入框时：开 SDL 文本输入 + 挂回输入法 |
+| 139–149 | `disable_ime()` | 关闭输入框时：关 SDL 文本输入 + 摘掉输入法 |
+| 152–157 | `place_ime_window()` | 把候选框放到输入框附近 |
+| 160–165 | `prepare_input()` | 启动入口，等价于 `disable_ime()` |
 
 ---
 
@@ -184,7 +184,7 @@ if sys.platform != "win32" or _text_input_active:
 
 同样的道理，第一次 `Esc` 只取消候选、第二次才退出，也说明"游戏收到的事件"和"你按下的键"之间隔了一层输入法。
 
-`main.py:31` 的 `SDL_IME_SHOW_UI=0` 只是**不显示候选框**，让画面干净一点；它并不会阻止输入法截键。这就是为什么还需要本篇的代码。
+`main.py:37` 的 `SDL_IME_SHOW_UI=0` 只是**不显示候选框**，让画面干净一点；它并不会阻止输入法截键。这就是为什么还需要本篇的代码。
 
 ### 4.3 第 44–56 行：导入、常量和唯一的状态
 
@@ -229,7 +229,7 @@ def _get_hwnd():
 
 注意 `.get("window")` 用的是 `get` 而不是 `["window"]`：键不存在时返回 `None`，不会抛 `KeyError`。
 
-### 4.5 第 67–95 行：`detach_ime()`——把输入法摘下来
+### 4.5 第 67–97 行：`detach_ime()`——把输入法摘下来
 
 ```python
 def detach_ime() -> bool:
@@ -300,7 +300,7 @@ except Exception as exc:
 
 **⑦ 返回 `True` 的含义**
 
-`True` 只表示"Win32 调用真的执行了"，**不保证输入法一定被摘掉**（不同输入法实现可能有差异）。`main.py:97-100` 用它来决定打印哪一行启动提示：
+`True` 只表示"Win32 调用真的执行了"，**不保证输入法一定被摘掉**（不同输入法实现可能有差异）。`main.py:108-111` 用它来决定打印哪一行启动提示：
 
 ```python
 if ime_detached:
@@ -309,7 +309,7 @@ elif sys.platform == "win32":
     print("输入法：未能自动分离；按键无反应时请按 Shift 切到英文输入")
 ```
 
-### 4.6 第 98–133 行：`enable_ime()`——把输入法还回来
+### 4.6 第 100–136 行：`enable_ime()`——把输入法还回来
 
 ```python
 def enable_ime() -> bool:
@@ -363,7 +363,7 @@ def enable_ime() -> bool:
 3. **用的是 `ImmAssociateContextEx(..., IACE_DEFAULT)`，不是 `ImmAssociateContext(hwnd, 某个保存的句柄)`。** 后者需要提前保存原上下文，代码更复杂；`IACE_DEFAULT` 让系统恢复默认上下文，足够本作用。
 4. `restype = wintypes.BOOL`：这个 API 返回成功/失败，不是句柄。
 
-### 4.7 第 136–146 行：`disable_ime()`——顺序就是逻辑
+### 4.7 第 139–149 行：`disable_ime()`——顺序就是逻辑
 
 ```python
 def disable_ime() -> bool:
@@ -393,7 +393,7 @@ _text_input_active = False
 
 最后 `detach_ime()` 的返回值被原样返回，所以 `disable_ime()` / `prepare_input()` 的布尔值含义和 `detach_ime()` 一致：**是否真的执行了 Win32 摘除**。
 
-### 4.8 第 149–154 行：`place_ime_window()`——候选框别跑到屏幕左上角
+### 4.8 第 152–157 行：`place_ime_window()`——候选框别跑到屏幕左上角
 
 ```python
 def place_ime_window(rect: pygame.Rect) -> None:
@@ -410,7 +410,7 @@ def place_ime_window(rect: pygame.Rect) -> None:
 
 当前项目没有输入框，这个函数暂时没有调用者；它是为将来的"输入一句话问 NPC"预留的。
 
-### 4.9 第 157–162 行：`prepare_input()`——启动时的一行封装
+### 4.9 第 160–165 行：`prepare_input()`——启动时的一行封装
 
 ```python
 def prepare_input() -> bool:
@@ -424,7 +424,7 @@ def prepare_input() -> bool:
 
 实现上完全一样。这种"薄封装"在平台适配层很常见：给不同场景一个更准确的名字，同时保留唯一的实现。
 
-`main.py:79` 保存返回值，只用于启动日志，不影响后续流程。
+`main.py:90` 保存返回值，只用于启动日志，不影响后续流程。
 
 ### 4.10 四个常见坑
 
@@ -438,7 +438,7 @@ def prepare_input() -> bool:
 
 **坑 3：窗口重新聚焦后忘记再摘。**
 
-Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:112-113` 的 `WINDOWFOCUSGAINED` 分支就是补这一刀。如果你以后自己重写主循环，别忘了它。
+Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOWFOCUSGAINED` 分支就是补这一刀。如果你以后自己重写主循环，别忘了它。
 
 **坑 4：在 Mac/Linux 上强行调 `imm32`。**
 
@@ -518,11 +518,11 @@ Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:112-113` 的 `WINDOW
 
 | 位置 | 代码 | 作用 |
 | --- | --- | --- |
-| `main.py:31` | `SDL_IME_SHOW_UI=0` | 不显示候选框；**不能**阻止输入法截键 |
-| `main.py:76` | `set_mode()` | 创建窗口，之后才有 `HWND` |
-| `main.py:79` | `prepare_input()` | 启动时摘输入法，保存返回值 |
-| `main.py:97-100` | 启动日志 | 根据返回值提示用户 |
-| `main.py:112-113` | `WINDOWFOCUSGAINED` | 切回窗口时再摘一次 |
+| `main.py:37` | `SDL_IME_SHOW_UI=0` | 不显示候选框；**不能**阻止输入法截键 |
+| `main.py:87` | `set_mode()` | 创建窗口，之后才有 `HWND` |
+| `main.py:90` | `prepare_input()` | 启动时摘输入法，保存返回值 |
+| `main.py:108-111` | 启动日志 | 根据返回值提示用户 |
+| `main.py:124-125` | `WINDOWFOCUSGAINED` | 切回窗口时再摘一次 |
 
 `main.py` 是唯一调用 `detach_ime()` 和 `prepare_input()` 的地方。`platform_input` 不知道 `World` 的存在，也不知道游戏规则。
 
@@ -757,7 +757,7 @@ platform_input.py 的职责：
   place_ime_window()  候选框位置提示，失败静默
 
 焦点：
-  WINDOWFOCUSGAINED → detach_ime()  （main.py:112-113）
+  WINDOWFOCUSGAINED → detach_ime()  （main.py:124-125）
 
 常见坑：
   - set_mode 之前调用，拿不到 HWND

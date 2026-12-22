@@ -1,6 +1,6 @@
 # `tests/test_input.py`：给输入法开关做一次"状态机体检"
 
-> 文件位置：`tests/test_input.py` · 66 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_input.py` · 67 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`13-game-platform_input.md`](13-game-platform_input.md)（`_text_input_active`、`detach_ime`、`enable_ime`、`disable_ime`）。如果还没读，至少先记住：这个模块只有一个布尔状态，`True` 表示"输入框打开，允许打字"。
 >
@@ -122,13 +122,13 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 | --- | --- | --- |
 | 1–14 | 模块 docstring | 明确说"不测 Win32，只测状态机"，并列出两种相反 bug |
 | 16–25 | 导入与环境变量 | dummy 驱动必须在 `import pygame` 之前设 |
-| 28–32 | 类 + `setUpClass` | 初始化 pygame，创建 64×64 display surface |
-| 34–36 | `tearDown` | 每个测试后 `disable_ime()` 复位 |
-| 38–40 | `test_prepare_input_disables_text_input` | 启动后必须处于"关闭输入法"状态 |
-| 42–48 | `test_enable_then_disable` | 开 → 关，两次状态都要对 |
-| 50–58 | `test_focus_event_does_not_detach_while_typing` | 输入中 `detach_ime()` 必须 no-op |
-| 60–62 | `test_place_ime_window_accepts_rect` | 传 `Rect` 不抛异常 |
-| 65–66 | `unittest.main()` | 允许直接运行 |
+| 28–33 | 类 + `setUpClass` | 初始化 pygame，创建 64×64 display surface |
+| 35–37 | `tearDown` | 每个测试后 `disable_ime()` 复位 |
+| 39–41 | `test_prepare_input_disables_text_input` | 启动后必须处于"关闭输入法"状态 |
+| 43–49 | `test_enable_then_disable` | 开 → 关，两次状态都要对 |
+| 51–59 | `test_focus_event_does_not_detach_while_typing` | 输入中 `detach_ime()` 必须 no-op |
+| 61–63 | `test_place_ime_window_accepts_rect` | 传 `Rect` 不抛异常 |
+| 66–67 | `unittest.main()` | 允许直接运行 |
 
 ---
 
@@ -187,7 +187,7 @@ platform_input.prepare_input()
 
 如果写成 `from game.platform_input import prepare_input`，函数本身也能用，但读全局状态就没那么直观了。**测全局状态时，持有模块比持有函数名更稳。**
 
-### 4.3 第 28–32 行：为什么测试也要 `set_mode`
+### 4.3 第 28–33 行：为什么测试也要 `set_mode`
 
 ```python
 class InputSwitchTests(unittest.TestCase):
@@ -201,7 +201,7 @@ class InputSwitchTests(unittest.TestCase):
 
 这里没有 `.convert()`，所以 64×64 只是"够用"，没有地图测试那种"必须有 display surface"的硬性原因，但同样不能省。
 
-### 4.4 第 34–36 行：`tearDown` 是全局复位的保险
+### 4.4 第 35–37 行：`tearDown` 是全局复位的保险
 
 ```python
 def tearDown(self) -> None:
@@ -225,7 +225,7 @@ def tearDown(self) -> None:
 
 返回值被忽略，因为这里只关心状态复位。
 
-### 4.5 第 38–40 行：启动后必须是"关闭输入法"
+### 4.5 第 39–41 行：启动后必须是"关闭输入法"
 
 ```python
 def test_prepare_input_disables_text_input(self) -> None:
@@ -241,7 +241,7 @@ def test_prepare_input_disables_text_input(self) -> None:
 
 更有意义的写法是先 `enable_ime()`，确认 `True`，再 `prepare_input()`，确认 `False`。这样才真正验证了"关"的动作。后面的练习 1 会让你改。
 
-### 4.6 第 42–48 行：开和关两个方向都要测
+### 4.6 第 43–49 行：开和关两个方向都要测
 
 ```python
 def test_enable_then_disable(self) -> None:
@@ -270,7 +270,7 @@ disable → False
 
 **两个方向都要断言，只测一边会漏掉另一半。**
 
-### 4.7 第 50–58 行：输入中，焦点事件不许摘输入法
+### 4.7 第 51–59 行：输入中，焦点事件不许摘输入法
 
 ```python
 def test_focus_event_does_not_detach_while_typing(self) -> None:
@@ -299,7 +299,7 @@ def test_focus_event_does_not_detach_while_typing(self) -> None:
 
 `try/finally` 保证即使第一个断言失败，也会执行 `disable_ime()`，不让脏状态泄漏给后续断言或测试。
 
-### 4.8 第 60–62 行：`place_ime_window` 只做冒烟测试
+### 4.8 第 61–63 行：`place_ime_window` 只做冒烟测试
 
 ```python
 def test_place_ime_window_accepts_rect(self) -> None:
@@ -421,8 +421,8 @@ platform_input._text_input_active = True   # 不要这样
 和生产代码的对应关系：
 
 ```text
-main.py:79       prepare_input()      → test_prepare_input_disables_text_input
-main.py:113      detach_ime()         → test_focus_event_does_not_detach_while_typing
+main.py:90       prepare_input()      → test_prepare_input_disables_text_input
+main.py:125      detach_ime()         → test_focus_event_does_not_detach_while_typing
 （未来）输入框     enable/disable       → test_enable_then_disable
 （未来）输入框布局  place_ime_window    → test_place_ime_window_accepts_rect
 ```

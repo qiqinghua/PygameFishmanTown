@@ -1,6 +1,6 @@
 # `data.py`：四位居民的具体设定
 
-> 文件位置：`data.py` · 426 行 · 难度：★☆☆☆☆
+> 文件位置：`data.py` · 429 行 · 难度：★☆☆☆☆
 >
 > 前置阅读：[`03-characters-model.md`](03-characters-model.md)——先知道 `Character` 有哪些字段。
 >
@@ -97,7 +97,7 @@ Python 的模块只会执行一次，如果这里写的是模块级 `CHARACTERS 
 
 这带来两个后果：
 
-1. **列表顺序就是时间顺序**。`llm.py:275` 取 `life_events[-1]` 当"最近经历"，不会去比较 `time` 的大小。
+1. **列表顺序就是时间顺序**。`llm.py:282` 取 `life_events[-1]` 当"最近经历"，不会去比较 `time` 的大小。
 2. **字符串排序不可靠**。`"Y10-M1" < "Y6-M1"` 为 `True`，因为逐字符比较时 `'1' < '6'`。所以千万不要用 `sorted(events, key=lambda e: e.time)`。
 
 ### 2.5 关系是双向存储、可以不对称
@@ -114,11 +114,11 @@ Python 的模块只会执行一次，如果这里写的是模块级 `CHARACTERS 
 | --- | --- | --- |
 | 1–11 | 模块 docstring | 内容层说明 + 加第五位居民的三步 |
 | 13–24 | import | 只 import `characters.model`，没有 pygame |
-| 27–133 | `_chen_haisheng()` | 陈海生：老渔夫，58 岁 |
-| 136–230 | `_lin_xiaoman()` | 林小满：鱼贩，29 岁 |
-| 233–322 | `_amu()` | 阿木：修船匠，34 岁 |
-| 325–416 | `_su_yao()` | 苏遥：外来画家，26 岁 |
-| 419–426 | `load_characters()` | 返回四个全新对象 |
+| 27–135 | `_chen_haisheng()` | 陈海生：老渔夫，58 岁 |
+| 138–232 | `_lin_xiaoman()` | 林小满：鱼贩，29 岁 |
+| 235–324 | `_amu()` | 阿木：修船匠，34 岁 |
+| 327–418 | `_su_yao()` | 苏遥：外来画家，26 岁 |
+| 421–429 | `load_characters()` | 返回四个全新对象 |
 
 每个角色函数内部的结构都一样：
 
@@ -145,9 +145,13 @@ def _xxx() -> Character:
 """渔夫小镇的四位居民。
 
 这里是"内容层"：只负责把人物设定写出来，不关心怎么画、怎么走、怎么说话。
-所有字段都用 `characters.model` 里的 dataclass 构造，类型错误会在运行时
-第一时间暴露，而不是等 UI 渲染时才报错。
-...
+所有字段都用 `characters.model` 里的 dataclass 构造。字段类型是标注，
+不会自动验证传入值；应结合静态类型检查或显式校验检查数据。
+
+想加第五位居民？
+1. 仿照下面的函数写一个 `_你的角色()`；
+2. 在 `load_characters()` 的列表里加进去；
+3. 到 `game/tilemap.py` 给他安排一个住处和出生点。
 """
 from __future__ import annotations
 
@@ -163,6 +167,8 @@ from characters.model import (
 )
 ```
 
+注意 docstring 第 4–5 行特别强调：**类型只是标注，dataclass 不会自动验证传入值**（和 03 篇 2.2 节一致）。真正的保护来自静态类型检查和显式校验，而不是指望构造时自动报错。
+
 只 import 数据模型，不 import pygame，意味着：
 
 - 这个文件可以在没有显示器、没有 SDL 的环境里被测试；
@@ -175,7 +181,7 @@ docstring 第 7–10 行已经把"加第五位居民"的三步写清楚了。**�
 
 ---
 
-### 4.2 第 27–133 行：陈海生——数值如何变成"老渔夫"
+### 4.2 第 27–135 行：陈海生——数值如何变成"老渔夫"
 
 先看身份：
 
@@ -190,7 +196,7 @@ identity=Identity(
 ),
 ```
 
-再看性格（`data.py:38-50`）：
+再看性格（`data.py:40-52`）：
 
 | 字段 | 值 | 读法 |
 | --- | ---: | --- |
@@ -202,7 +208,7 @@ identity=Identity(
 
 这五个数合起来，就是"话少、可靠、传统、沉得住气"的老渔夫。注意它们不是随便填的：如果 `extraversion=0.9`，后面 `speech_style.length="terse"` 就会显得自相矛盾——一个极外向的人不应该永远只说半句。
 
-说话风格（`data.py:45-49`）：
+说话风格（`data.py:47-51`）：
 
 ```python
 speech_style=SpeechStyle(
@@ -214,11 +220,11 @@ speech_style=SpeechStyle(
 
 这三项都有下游用途：
 
-- `length="terse"` 让离线模板选短句（`llm.py:424-429`）；
-- `tone="blunt"` 让开头变成"直说吧，"（`llm.py:416-421`）；
-- `quirks` 里的"潮汐/鱼汛"会被 `llm.py:340-344` 的正则命中，插入"潮水有涨有落，话也一样，急不得。"
+- `length="terse"` 让离线模板选短句（`llm.py:434-439`）；
+- `tone="blunt"` 让开头变成"直说吧，"（`llm.py:426-431`）；
+- `quirks` 里的"潮汐/鱼汛"会被 `llm.py:349-353` 的正则命中，插入"潮水有涨有落，话也一样，急不得。"
 
-注意 `_quirk_flavor` 是**按顺序找第一个命中就返回**（`llm.py:352-354`）。陈海生的两个 quirk 里，"潮汐/鱼汛"排在"哼"前面，所以实际只会用潮汐那句；"哼"那条正则要等到前面的都不命中才会轮到。这是内容顺序影响行为的一个小例子。
+注意 `_quirk_flavor` 是**按顺序找第一个命中就返回**（`llm.py:361-363`）。陈海生的两个 quirk 里，"潮汐/鱼汛"排在"哼"前面，所以实际只会用潮汐那句；"哼"那条正则要等到前面的都不命中才会轮到。这是内容顺序影响行为的一个小例子。
 
 所以 quirk 不是文学装饰，而是**离线对话的检索键**。
 
@@ -235,7 +241,7 @@ education=Education(
 
 `survival` 对应"靠海吃饭"，`craft` 对应"一辈子修船打鱼"，`family` 对应"父亲、妻子、女儿"这条线。学历只到小学，但 `fields` 里是真正的手艺——这比"学历低所以什么都不懂"更准确。
 
-关系（`data.py:56-91`）：
+关系（`data.py:58-93`）：
 
 | 对象 | 类型 | affinity | trust | 说明 |
 | --- | --- | ---: | ---: | --- |
@@ -243,9 +249,9 @@ education=Education(
 | 阿木 | neighbor | 0.38 | 0.62 | 请对方补过船板，关系一般但可靠 |
 | 苏遥 | acquaintance | 0.08 | 0.35 | 只是认识，信任低 |
 
-注意陈海生→林小满 `0.62`，而林小满→陈海生只有 `0.34`（`data.py:169`）。这不是抄错，是**不对称的关系**：老渔夫更看重这份交情。
+注意陈海生→林小满 `0.62`，而林小满→陈海生只有 `0.34`（`data.py:171`）。这不是抄错，是**不对称的关系**：老渔夫更看重这份交情。
 
-人生经历（`data.py:92-127`）按时间排列：
+人生经历（`data.py:94-129`）按时间排列：
 
 | 时间 | 类型 | 事件 |
 | --- | --- | --- |
@@ -256,9 +262,9 @@ education=Education(
 | Y4-M2 | child_born | 女儿陈汐出生 |
 | Y6-M4 | job_change | 修好父亲的旧船，取名"归潮" |
 
-这些事件不是"背景设定"那么简单。`llm.py:275-278` 会把最后一条直接写进 prompt 的"[最近经历]"，离线模板也会把它嵌进台词（`llm.py:378-382`）。所以最后一条必须是"现在正在发生的事"，而不是随便一条。
+这些事件不是"背景设定"那么简单。`llm.py:282-285` 会把最后一条直接写进 prompt 的"[最近经历]"，离线模板也会把它嵌进台词（`llm.py:387-391`）。所以最后一条必须是"现在正在发生的事"，而不是随便一条。
 
-当前状态（`data.py:128-132`）：
+当前状态（`data.py:130-134`）：
 
 ```python
 state=CharacterState(
@@ -268,11 +274,11 @@ state=CharacterState(
 ),
 ```
 
-`location` 只是 prompt 里的文字，**不决定角色站在哪里**——真正的位置在 `tilemap.npc_tiles`。`mood` 和 `current_goal` 会进入动态卡和离线台词（`llm.py:377-383`），所以它们要写成"可以说出口的状态"，而不是抽象标签。
+`location` 只是 prompt 里的文字，**不决定角色站在哪里**——真正的位置在 `tilemap.npc_tiles`。`mood` 和 `current_goal` 会进入动态卡和离线台词（`llm.py:386-392`），所以它们要写成"可以说出口的状态"，而不是抽象标签。
 
 ---
 
-### 4.3 第 136–230 行：林小满——高外向的鱼贩
+### 4.3 第 138–232 行：林小满——高外向的鱼贩
 
 | 字段 | 值 | 读法 |
 | --- | ---: | --- |
@@ -282,7 +288,7 @@ state=CharacterState(
 | `openness` | 0.46 | 中等偏低：务实 |
 | `stability` | 0.58 | 中等：忙碌时情绪起伏 |
 
-说话风格是 `normal / warm`，quirks 是"说话像吆喝，句尾常带‘哎——’""算账时喜欢掰手指"。这两条分别会被离线模板的"吆喝|掰手指"正则命中（`llm.py:341`），所以她的台词会带一点市井气。
+说话风格是 `normal / warm`，quirks 是"说话像吆喝，句尾常带‘哎——’""算账时喜欢掰手指"。这两条分别会被离线模板的"吆喝|掰手指"正则命中（`llm.py:350`），所以她的台词会带一点市井气。
 
 价值观 `wealth / community / family`：先谋生，再照应街坊，最后是家。学历是高中，学校写了"青沙湾中学"，`fields` 是"集市买卖 / 记账"——**学历和谋生技能是两件事**，这个字段设计允许她"读过高中，但真正会的是做买卖"。
 
@@ -297,7 +303,7 @@ state=CharacterState(
 
 ---
 
-### 4.4 第 233–322 行：阿木——尽责性最高的手艺人
+### 4.4 第 235–324 行：阿木——尽责性最高的手艺人
 
 | 字段 | 值 | 读法 |
 | --- | ---: | --- |
@@ -307,7 +313,7 @@ state=CharacterState(
 | `openness` | 0.44 | 中等偏低：信手艺，不追新 |
 | `stability` | 0.78 | 高：沉得住 |
 
-`length="normal" / tone="neutral"`，唯一的 quirk 是"三句话不离榫卯和木料"。离线模板会命中"榫卯|木料"，给出"话跟榫头一样，卡准了才牢。"（`llm.py:342`）。
+`length="normal" / tone="neutral"`，唯一的 quirk 是"三句话不离榫卯和木料"。离线模板会命中"榫卯|木料"，给出"话跟榫头一样，卡准了才牢。"（`llm.py:351`）。
 
 价值观 `craft / honor / community`：手艺、信誉、街坊。学历写"自学"，`institutions=[]`，`fields=["木工", "船体修补"]`——这是四个人里唯一没有学校的，但没人会觉得他"没文化"，因为 `fields` 说明了他会什么。
 
@@ -317,7 +323,7 @@ state=CharacterState(
 
 ---
 
-### 4.5 第 325–416 行：苏遥——开放性与不稳定性都拉满
+### 4.5 第 327–418 行：苏遥——开放性与不稳定性都拉满
 
 | 字段 | 值 | 读法 |
 | --- | ---: | --- |
@@ -327,7 +333,7 @@ state=CharacterState(
 | `openness` | 0.92 | 最高：好奇、愿意打破常规 |
 | `stability` | 0.40 | 最低：情绪起伏大 |
 
-`length="verbose" / tone="sarcastic"`，quirks 是"喜欢把人和光影、颜色作比较""说完正事会突然走神看海"。前者命中离线模板的"光影|颜色"（`llm.py:343`），后者不会被正则命中，但它会通过 `render_stable_card` 进入在线 prompt，让模型知道这个人的说话习惯。
+`length="verbose" / tone="sarcastic"`，quirks 是"喜欢把人和光影、颜色作比较""说完正事会突然走神看海"。前者命中离线模板的"光影|颜色"（`llm.py:352`），后者不会被正则命中，但它会通过 `render_stable_card` 进入在线 prompt，让模型知道这个人的说话习惯。
 
 价值观 `freedom / curiosity / love`：自由、好奇、爱。学历是四个人里最高的：大学，省城美术学院，油画/风景写生。
 
@@ -354,7 +360,7 @@ state=CharacterState(
 
 第二种写法多了四个可被模型使用的信息：**天气（雨天）、动作（赊）、物品（一筐鲱鱼）、因果（从此熟络）**。当模型要生成一句台词时，它可以把"鲱鱼""雨天""赊账"这些具体名词自然地嵌进去，而不是只能说"我们关系不错"。
 
-更实际的原因是：**这个项目没有长期记忆数据库。** 角色的"过去"就是这些字符串。`render_stable_card` 把最近 5 条经历原样拼进 prompt（`model.py:121`），离线模板则把最后一条嵌进句子（`llm.py:378-382`）。你写得越具体，模型和模板能复用的素材就越多。
+更实际的原因是：**这个项目没有长期记忆数据库。** 角色的"过去"就是这些字符串。`render_stable_card` 把最近 5 条经历原样拼进 prompt（`model.py:129`），离线模板则把最后一条嵌进句子（`llm.py:387-391`）。你写得越具体，模型和模板能复用的素材就越多。
 
 具体写法有三个小技巧：
 
@@ -366,7 +372,7 @@ state=CharacterState(
 
 ---
 
-### 4.7 第 419–426 行：为什么每次都要重新构造
+### 4.7 第 421–429 行：为什么每次都要重新构造
 
 ```python
 def load_characters() -> list[Character]:
@@ -511,7 +517,7 @@ def load_characters() -> list[Character]:
     ]
 ```
 
-这一步只是"让数据存在"。此时运行游戏，**新角色不会出现在地图上**，因为场景是按 `tilemap.npc_tiles` 创建的（`game/world.py:59`）。
+这一步只是"让数据存在"。此时运行游戏，**新角色不会出现在地图上**，因为场景是按 `tilemap.npc_tiles` 创建的（`game/world.py:60`）。
 
 #### 第三步：到 `game/tilemap.py` 安排建筑和站位
 
@@ -521,7 +527,7 @@ def load_characters() -> list[Character]:
 "zhou_yu": (40, 20),
 ```
 
-再在 `_build_buildings()` 的 `definitions`（`tilemap.py:244-284`）里加一栋建筑：
+再在 `_build_buildings()` 的 `definitions`（`tilemap.py:245-285`）里加一栋建筑：
 
 ```python
 Building(
@@ -536,11 +542,11 @@ Building(
 ),
 ```
 
-> 上面的坐标只是示例：东侧、主路南边、苏遥画室北边。**一定要跑 `python -m unittest tests.test_map` 验证。** 测试会检查：NPC 是否可达（`test_map.py:32-35`）、是否每人都有一栋建筑（`37-40`）、站位是否压到建筑/船（`42-47`）。如果不可达，换一格再试。
+> 上面的坐标只是示例：东侧、主路南边、苏遥画室北边。**一定要跑 `python -m unittest tests.test_map` 验证。** 测试会检查：NPC 是否可达（`test_map.py:33-37`）、是否每人都有一栋建筑（`39-42`）、站位是否压到建筑/船（`44-49`）。如果不可达，换一格再试。
 
 #### 可选但强烈建议：给 `game/art.py` 加配色
 
-`game/art.py:63-108` 的 `NPC_LOOKS` 按 id 存调色板。不加不会崩，但 `art.py:296` 会退回 `PLAYER_LOOK`——**第五位居民会穿成玩家那件橙色雨衣**，站在人群里非常出戏。
+`game/art.py:63-108` 的 `NPC_LOOKS` 按 id 存调色板。不加不会崩，但 `art.py:298` 会退回 `PLAYER_LOOK`——**第五位居民会穿成玩家那件橙色雨衣**，站在人群里非常出戏。
 
 ```python
 # game/art.py 的 NPC_LOOKS 里
@@ -590,7 +596,7 @@ Building(
 
 如果以后要做人生时间线，第一步不是写 UI，而是先定义一套统一历法（比如 `Y-52` 表示当前年前 52 年），再批量改数据。**这是内容层最值得优先重构的地方之一。**
 
-还有一个更小的矛盾：陈海生 `Y6-M4` 才"把船修好，取名‘归潮’"，但阿木在 `Y6-M3` 就"检查‘归潮’号的龙骨"（`data.py:272`），苏遥在 `Y6-M1` 就想画"归潮"（`data.py:367`）。船名出现得比命名事件更早。改法很简单：把陈海生的命名事件提前，或者把描述改成"把父亲留下的旧船修好"。
+还有一个更小的矛盾：陈海生 `Y6-M4` 才"把船修好，取名‘归潮’"，但阿木在 `Y6-M3` 就"检查‘归潮’号的龙骨"（`data.py:274`），苏遥在 `Y6-M1` 就想画"归潮"（`data.py:369`）。船名出现得比命名事件更早。改法很简单：把陈海生的命名事件提前，或者把描述改成"把父亲留下的旧船修好"。
 
 ---
 
@@ -660,22 +666,22 @@ for character_id, (col, row) in self.town_map.npc_tiles.items():
     )
 ```
 
-（`world.py:47,59-69`）
+（`world.py:47,60-70`）
 
 两个方向的不对称：
 
-- **`npc_tiles` 里有、`data` 里没有** → `world.py:60` 直接 `KeyError`，游戏起不来。
+- **`npc_tiles` 里有、`data` 里没有** → `world.py:61` 直接 `KeyError`，游戏起不来。
 - **`data` 里有、`npc_tiles` 里没有** → 角色被静默忽略，游戏正常，只是地图上永远见不到这个人。
 
-第二种更危险，因为没有报错。`tests/test_map.py` 只遍历 `npc_tiles`（`test_map.py:33`），不会发现"多出来的角色没有站位"。你只能靠自己比对 id 集合。
+第二种更危险，因为没有报错。`tests/test_map.py` 只遍历 `npc_tiles`（`test_map.py:34`），不会发现"多出来的角色没有站位"。你只能靠自己比对 id 集合。
 
 ### 6.2 与 `game/tilemap.py`
 
 | 约定 | 位置 |
 | --- | --- |
 | 每个要出现的角色都要有 `npc_tiles[id]` | `tilemap.py:184-189` |
-| 每个要出现的角色都要有一栋 `Building(npc_id=id)` | `tilemap.py:244-284` |
-| 站位不能压建筑/船/水，且必须可达 | `tests/test_map.py:32-47` |
+| 每个要出现的角色都要有一栋 `Building(npc_id=id)` | `tilemap.py:245-285` |
+| 站位不能压建筑/船/水，且必须可达 | `tests/test_map.py:33-49` |
 | `state.location` 只是文字，不影响站位 | 站位完全由 `npc_tiles` 决定 |
 
 最后一条很容易误会：你把 `state.location` 改成"灯塔"，NPC 不会自动跑去灯塔。像素位置和 prompt 文字是两套东西，要分别改。
@@ -688,7 +694,7 @@ for character_id, (col, row) in self.town_map.npc_tiles.items():
 palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 ```
 
-（`art.py:296`）
+（`art.py:298`）
 
 不会崩，但会穿玩家的橙色雨衣。**这是"静默降级"的典型例子：功能还在，表达没了。**
 
@@ -696,12 +702,12 @@ palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 
 | 字段 | 下游用法 |
 | --- | --- |
-| `identity.name` | prompt 角色卡（`model.py:115`）、离线台词（`llm.py:389`） |
-| `personality.*` | 稳定卡里的 Big Five 文字（`model.py:110-117`） |
-| `speech_style.length/tone` | 离线模板的句长与开头（`llm.py:416-431`） |
-| `speech_style.quirks` | 离线风味正则（`llm.py:348-355`） |
-| `life_events[-1]` | prompt 的"[最近经历]"（`llm.py:275-278`）、离线台词（`llm.py:379`） |
-| `state.mood/current_goal/location` | 动态卡与离线台词（`llm.py:282,377-383`） |
+| `identity.name` | prompt 角色卡（`model.py:122`）、离线台词（`llm.py:398`） |
+| `personality.*` | 稳定卡里的 Big Five 文字（`model.py:117-124`） |
+| `speech_style.length/tone` | 离线模板的句长与开头（`llm.py:426-441`） |
+| `speech_style.quirks` | 离线风味正则（`llm.py:357-364`） |
+| `life_events[-1]` | prompt 的"[最近经历]"（`llm.py:282-285`）、离线台词（`llm.py:388`） |
+| `state.mood/current_goal/location` | 动态卡与离线台词（`llm.py:289,386-392`） |
 | `relationships` | **当前没有下游消费者** |
 
 最后一行值得强调：关系数据写得很细，但 prompt 和离线模板都没用它。想让"好感"影响说话，需要自己扩展 `render_dynamic_state` 或 `llm.build_messages`。
@@ -779,7 +785,7 @@ for c in load_characters():
 
 ### 练习 1（简单）：改苏遥的心情和目标
 
-把 `data.py:411-415` 改成：
+把 `data.py:413-417` 改成：
 
 ```python
 state=CharacterState(
@@ -807,7 +813,7 @@ python -c "from data import load_characters; from llm import offline_reply; prin
 
 然后故意做两个破坏实验：
 
-- 把 `npc_tiles` 的键改成 `"zhou"`，观察启动时 `world.py:60` 的 `KeyError`；
+- 把 `npc_tiles` 的键改成 `"zhou"`，观察启动时 `world.py:61` 的 `KeyError`；
 - 把 `data.py` 里周屿的 id 改成 `"zhou"` 但地图不改，观察"多出来的角色静默消失"。
 
 这两个实验分别对应"报错"和"不报错但坏掉"，后者更值得记住。
@@ -891,7 +897,7 @@ if __name__ == "__main__":
 <summary>答案</summary>
 
 只加 data：游戏正常运行，但地图上没有这个 NPC，因为场景是按 `npc_tiles` 创建的，属于静默失败。
-只加 tilemap：`world.py:60` 用 id 取角色时 `KeyError`，游戏启动失败。`tests/test_map.py` 还会因为找不到建筑或不可达而失败。
+只加 tilemap：`world.py:61` 用 id 取角色时 `KeyError`，游戏启动失败。`tests/test_map.py` 还会因为找不到建筑或不可达而失败。
 
 </details>
 

@@ -91,22 +91,22 @@
 
 | # | 文件 | 行数 | 难度 | 一句话 | 讲解 |
 | --- | --- | ---: | --- | --- | --- |
-| 01 | `main.py` | 132 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
-| 02 | `settings.py` | 157 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、成本 | [02-settings.md](02-settings.md) |
-| 03 | `characters/model.py` | 129 | ★★☆☆☆ | 角色的数据结构（dataclass） | [03-characters-model.md](03-characters-model.md) |
-| 04 | `data.py` | 426 | ★☆☆☆☆ | 四位居民的人设内容 | [04-data.md](04-data.md) |
-| 05 | `llm.py` | 475 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
-| 06 | `dialogue_engine.py` | 320 | ★★★☆☆ | 对话流程、10 分钟冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
-| 07 | `game/art.py` | 618 | ★★★★☆ | 用矩形和圆画出所有像素图 | [07-game-art.md](07-game-art.md) |
-| 08 | `game/tilemap.py` | 680 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
-| 09 | `game/camera.py` | 76 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
-| 10 | `game/sprites.py` | 238 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
-| 11 | `game/ui.py` | 525 | ★★★☆☆ | HUD、对话框、打字机、历史记录 | [11-game-ui.md](11-game-ui.md) |
-| 12 | `game/world.py` | 400 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
-| 13 | `game/platform_input.py` | 162 | ★★★☆☆ | 处理中文输入法"吃键" | [13-game-platform_input.md](13-game-platform_input.md) |
-| 14 | `tests/test_map.py` | 71 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
-| 15 | `tests/test_dialogue.py` | 104 | ★★☆☆☆ | 对话保险丝：不花冤枉钱 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
-| 16 | `tests/test_input.py` | 66 | ★★☆☆☆ | 输入法开关状态机 | [16-tests-test_input.md](16-tests-test_input.md) |
+| 01 | `main.py` | 146 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
+| 02 | `settings.py` | 161 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、成本 | [02-settings.md](02-settings.md) |
+| 03 | `characters/model.py` | 137 | ★★☆☆☆ | 角色的数据结构（dataclass） | [03-characters-model.md](03-characters-model.md) |
+| 04 | `data.py` | 429 | ★☆☆☆☆ | 四位居民的人设内容 | [04-data.md](04-data.md) |
+| 05 | `llm.py` | 485 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
+| 06 | `dialogue_engine.py` | 327 | ★★★☆☆ | 对话流程、10 分钟冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
+| 07 | `game/art.py` | 622 | ★★★★☆ | 用矩形和圆画出所有像素图 | [07-game-art.md](07-game-art.md) |
+| 08 | `game/tilemap.py` | 688 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
+| 09 | `game/camera.py` | 79 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
+| 10 | `game/sprites.py` | 245 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
+| 11 | `game/ui.py` | 532 | ★★★☆☆ | HUD、对话框、打字机、历史记录 | [11-game-ui.md](11-game-ui.md) |
+| 12 | `game/world.py` | 406 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
+| 13 | `game/platform_input.py` | 165 | ★★★☆☆ | 处理中文输入法"吃键" | [13-game-platform_input.md](13-game-platform_input.md) |
+| 14 | `tests/test_map.py` | 73 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
+| 15 | `tests/test_dialogue.py` | 106 | ★★☆☆☆ | 对话保险丝：不花冤枉钱 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
+| 16 | `tests/test_input.py` | 67 | ★★☆☆☆ | 输入法开关状态机 | [16-tests-test_input.md](16-tests-test_input.md) |
 | 17 | `characters/__init__.py`<br>`game/__init__.py` | 各 1 | ★☆☆☆☆ | 为什么这里只有一行 | [17-package-init.md](17-package-init.md) |
 
 > 行数以写作时的 `main` 分支为准。代码改动后行号可能偏移，但章节标题和函数名不变，仍然能对上。
@@ -169,7 +169,7 @@ cd C:\Users\qqh\PygameFishmanTown
 ## 约定
 
 - 代码块里的 `...` 表示省略了无关行，不是语法。
-- 行号引用形如 `tilemap.py:606`，指当前文件第 606 行。
+- 行号引用形如 `tilemap.py:610`，指当前文件第 610 行。
 - "删掉会怎样"是思想实验，不是建议你真的删。
 - 所有命令都在仓库根目录 `C:\Users\qqh\PygameFishmanTown` 下执行。
 - 如果你想边读边改，先 `git switch -c study` 开一个分支，改坏了随时 `git checkout .`。

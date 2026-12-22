@@ -498,7 +498,7 @@ __all__ = ["load_characters"]
 它今天大概率能跑，但代价很实在：
 
 1. **依赖方向反了。** `characters` 是一个底层数据包，`data.py` 是上层内容模块。现在底层包反过来依赖上层模块。
-2. **`import characters` 变重。** 任何只想用 `Character` 的代码，都会顺带加载 `data.py` 的 426 行（虽然只是定义函数，但仍然是不必要的依赖）。
+2. **`import characters` 变重。** 任何只想用 `Character` 的代码，都会顺带加载 `data.py` 的 429 行（虽然只是定义函数，但仍然是不必要的依赖）。
 3. **循环导入的风险。** 当前 `data.py` 写的是 `from characters.model import Character`，导入的是子模块，所以还能绕开；如果哪天 `data.py` 改成 `from characters import Character`，而 `characters/__init__.py` 又在导入 `data`，就会形成环：
    ```text
    import characters

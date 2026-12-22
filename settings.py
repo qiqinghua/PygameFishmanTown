@@ -118,6 +118,8 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
     为什么不用 `pygame.font.Font(None, size)`？
     因为默认字体只有拉丁字母，中文会显示成方块。
     """
+    # 字号和粗体共同决定缓存键：同字号的普通字与粗体是两个字体对象。
+    # 创建 Font 前须初始化 pygame.font；调用方通常通过 pygame.init 完成。
     key = (size, bold)
     if key in _FONT_CACHE:
         return _FONT_CACHE[key]
@@ -126,6 +128,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
         if not Path(path).exists():
             continue
         # 粗体优先找专门的粗体文件，找不到就让 pygame 模拟加粗。
+        # Font(字体文件路径, 像素字号) 从指定文件加载；set_bold 可模拟粗体。
         font = pygame.font.Font(path, size)
         font.set_bold(bold)
         _FONT_CACHE[key] = font
@@ -143,6 +146,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 # 存档 / 日志
 # ---------------------------------------------------------------------------
 
+# __file__ 是本文件路径；resolve().parent 找到项目根目录，不依赖启动时的工作目录。
 ROOT_DIR = Path(__file__).resolve().parent
 LOG_DIR = ROOT_DIR / "logs"
 DIALOGUE_LOG = LOG_DIR / "dialogue.jsonl"

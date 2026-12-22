@@ -1,6 +1,6 @@
 # `dialogue_engine.py`：成本闸门、冷却和一次对话的完整流程
 
-> 文件位置：`dialogue_engine.py` · 320 行 · 难度：★★★☆☆
+> 文件位置：`dialogue_engine.py` · 327 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`05-llm.md`](05-llm.md)（`build_messages` / `deepseek_chat` / `offline_reply` 的职责）、[`03-characters-model.md`](03-characters-model.md)（`character.id`、`identity.name`）。线程部分如果陌生，先看一眼 [`../学习笔记.md`](../学习笔记.md) 里"线程"那一节。
 >
@@ -30,7 +30,7 @@
 主线程（pygame 60 FPS）
   │  玩家按 1/2/3
   ▼
-world._start_reply()                      game/world.py:139
+world._start_reply()                      game/world.py:140
   │  dialogue_box.set_pending(...)
   │  threading.Thread(target=worker).start()
   ▼
@@ -50,7 +50,7 @@ world._start_reply()                      game/world.py:139
 └───────────────────────┬──────────────────────────┘
                         │ queue.Queue.put(...)
                         ▼
-主线程下一帧 world._drain_replies()      game/world.py:195
+主线程下一帧 world._drain_replies()      game/world.py:197
   │
   ▼
 DialogueBox.set_reply(text, via_api, reason)
@@ -78,7 +78,7 @@ DialogueBox.set_reply(text, via_api, reason)
 - 后台线程慢慢等 HTTP；
 - 结果通过 `queue.Queue` 交回主线程。
 
-`game/world.py:160` 用的是 `threading.Thread(..., daemon=True)`。`daemon=True` 的意思是"关窗口时别拦着进程退出"，不是"这个线程更安全"。
+`game/world.py:162` 用的是 `threading.Thread(..., daemon=True)`。`daemon=True` 的意思是"关窗口时别拦着进程退出"，不是"这个线程更安全"。
 
 ### 2.2 `Lock` 保护的是"一段事务"
 
@@ -143,18 +143,18 @@ allowed, reason = self._api_allowed(character)
 | 58–59 | 常量 | 玩家显示名 `"你"`、内存上限 200 |
 | 62–68 | `Reply` | 三个审计字段 |
 | 71–72 | `_truthy()` | 环境变量布尔解析 |
-| 75–125 | `DialogueEngine.__init__` | 依赖、路径、加载历史与冷却 |
-| 131–134 | `api_enabled` | 有没有 key 且没被强制离线 |
-| 136–142 | `status_text` | 给 HUD 的一行状态 |
-| 144–146 | `recent()` | 返回事件副本 |
-| 148–150 | `greeting()` | 委托给本地招呼 |
-| 156–220 | `say()` | 一轮对话的完整事务 |
-| 226–237 | `_api_allowed()` | 四种原因 |
-| 239–245 | `cooldown_remaining()` | 给 UI 的剩余秒数 |
-| 251–263 | `_append_event()` | 内存裁剪 + 追加 JSONL |
-| 265–297 | `_load_events()` | 启动时读最近 60 行 |
-| 299–311 | `_load_api_state()` | 重启后仍记得冷却 |
-| 313–320 | `_save_api_state()` | 写回冷却时间 |
+| 75–127 | `DialogueEngine.__init__` | 依赖、路径、加载历史与冷却 |
+| 133–136 | `api_enabled` | 有没有 key 且没被强制离线 |
+| 138–144 | `status_text` | 给 HUD 的一行状态 |
+| 146–148 | `recent()` | 返回事件副本 |
+| 150–152 | `greeting()` | 委托给本地招呼 |
+| 158–224 | `say()` | 一轮对话的完整事务 |
+| 230–242 | `_api_allowed()` | 四种原因 |
+| 244–250 | `cooldown_remaining()` | 给 UI 的剩余秒数 |
+| 256–269 | `_append_event()` | 内存裁剪 + 追加 JSONL |
+| 271–304 | `_load_events()` | 启动时读最近 60 行 |
+| 306–318 | `_load_api_state()` | 重启后仍记得冷却 |
+| 320–327 | `_save_api_state()` | 写回冷却时间 |
 
 ---
 
@@ -225,7 +225,7 @@ def _truthy(value: str | None) -> bool:
 | `"0"` / `"false"` / `""` / `None` | `False` |
 | `"off"` / `"no"` | 也是 `False`（不在集合里） |
 
-### 4.3 第 78–125 行：构造函数，先校验再加载
+### 4.3 第 78–127 行：构造函数，先校验再加载
 
 签名里的 `*` 表示后面全是**仅关键字参数**。调用时写 `DialogueEngine(chars, log_path=...)`，不能按位置传，减少"参数顺序写错"的事故。
 
@@ -287,7 +287,7 @@ self.min_interval_seconds = max(
 - `history_limit` 至少 1，防止 0 导致 prompt 里没有任何历史；
 - 冷却的优先级：显式参数 > 配置（配置又来自环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`）> 600。
 
-> **一个真实的不一致**：`settings.py:157` 定义了 `MIN_API_INTERVAL_SECONDS = 600`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:72` 的 `min_interval_seconds: int = 600`。两处都是 600，所以现在看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.12 节重构建议的第一条。
+> **一个真实的不一致**：`settings.py:161` 定义了 `MIN_API_INTERVAL_SECONDS = 600`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:72` 的 `min_interval_seconds: int = 600`。两处都是 600，所以现在看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.12 节重构建议的第一条。
 
 **加载历史与冷却。**
 
@@ -308,7 +308,7 @@ self.state_path.parent.mkdir(parents=True, exist_ok=True)
 3. `_lock` 必须在任何线程启动前创建；
 4. `last_reason = "idle"` 是 HUD 的初始文案，UI 会把它翻译成"还没有对话"。
 
-### 4.4 第 131–150 行：给 UI 的只读接口
+### 4.4 第 133–152 行：给 UI 的只读接口
 
 ```python
 @property
@@ -346,9 +346,9 @@ def greeting(self, character: Character) -> str:
     return greeting_line(character)
 ```
 
-纯委托。它**不写日志**，`tests/test_dialogue.py:96-100` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
+纯委托。它**不写日志**，`tests/test_dialogue.py:98-102` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
 
-### 4.5 第 156–220 行：`say()`，一轮对话的五步
+### 4.5 第 158–224 行：`say()`，一轮对话的五步
 
 先把整段压缩成伪代码：
 
@@ -475,7 +475,7 @@ return Reply(reply_text, via_api, reason)
 
 所以即使 UI 的 `_pending` 判断失效，锁 + 冷却仍然能兜住"连点烧两份 token"。这是两道独立防线。
 
-### 4.6 第 226–245 行：四种 reason
+### 4.6 第 230–250 行：四种 reason
 
 ```python
 def _api_allowed(self, character: Character) -> tuple[bool, str]:
@@ -491,7 +491,7 @@ def _api_allowed(self, character: Character) -> tuple[bool, str]:
     return True, "api"
 ```
 
-| reason | 触发条件 | UI 文案（`game/ui.py:315`） |
+| reason | 触发条件 | UI 文案（`game/ui.py:321`） |
 | --- | --- | --- |
 | `offline-forced` | `FISHERMAN_OFFLINE` / `DEEPSEEK_OFFLINE` / 显式参数 | 已强制离线，本次用本地模板 |
 | `no-api-key` | 没有 key | 没有 API Key，本次用本地模板 |
@@ -518,7 +518,7 @@ def cooldown_remaining(self, character_id: str) -> int:
 
 这个方法是给 UI 预留的，目前 `game/ui.py` 还没有调用它（HUD 只显示 `status_text` 和 `last_reason`）。如果你想做"冷却倒计时"，接口已经在了。
 
-### 4.7 第 251–263 行：写事件，失败也不崩
+### 4.7 第 256–269 行：写事件，失败也不崩
 
 ```python
 def _append_event(self, event: Event) -> None:
@@ -543,7 +543,7 @@ def _append_event(self, event: Event) -> None:
 
 `self.log_path.parent.mkdir(...)` 已经在构造函数里做过，所以这里不用再建目录。
 
-### 4.8 第 265–297 行：读日志，坏数据的第一道防线
+### 4.8 第 271–304 行：读日志，坏数据的第一道防线
 
 ```python
 lines = self.log_path.read_text(encoding="utf-8").splitlines()
@@ -600,7 +600,7 @@ prompt 最多只需要最近 20 条（`history_limit`），留 60 行是给"UI �
 
 还有一个入口问题：`read_text(encoding="utf-8")` 如果遇到非 UTF-8 字节，会抛 `UnicodeDecodeError`（`ValueError` 的子类），而这里只捕了 `OSError`，所以二进制垃圾同样会让启动失败。
 
-### 4.9 第 299–320 行：把冷却写进磁盘
+### 4.9 第 306–327 行：把冷却写进磁盘
 
 ```python
 def _load_api_state(self) -> dict[str, float]:
@@ -690,7 +690,7 @@ t=5.00   仍然 min-interval（因为 t=0 已经记账）
 reply = self.engine.say(character, "你好")
 ```
 
-窗口会卡住，最长 `timeout_seconds`（默认 20 秒）。Windows 可能把窗口标成"未响应"，玩家以为游戏死了。正确做法是 `world.py:152-160` 的 worker 线程 + queue。
+窗口会卡住，最长 `timeout_seconds`（默认 20 秒）。Windows 可能把窗口标成"未响应"，玩家以为游戏死了。正确做法是 `world.py:153-162` 的 worker 线程 + queue。
 
 判断方法：如果每次按选项后画面完全静止、连"思考中…"的三个点都不动，八成是主线程被阻塞了。
 
@@ -720,7 +720,7 @@ reply = self.engine.say(character, "你好")
 ### 4.12 如果你来重构，我会先动这三处
 
 1. **让 600 只有一个来源。** 现在 `settings.MIN_API_INTERVAL_SECONDS` 是死常量，真正生效的是 `llm.DEFAULT` / `DeepSeekConfig` 的默认值。可以把"默认值"抽到一个不依赖 pygame 的小模块，`settings.py` 和 `llm.py` 都从那里取；`DialogueEngine` 也不再需要"参数 > config > 硬编码"三层回退。
-2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 190–195 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费 10 分钟冷却。
+2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 194–199 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费 10 分钟冷却。
 3. **给持久化加一层校验和原子写。** `_load_events` 和 `_load_api_state` 都假设 JSON 根是对象；一行 `[1,2,3]` 就能让游戏启动失败。可以在 `json.loads` 后加 `if not isinstance(event, dict): continue`，状态文件加 `if not isinstance(raw, dict): return {}`；保存时用临时文件 + `os.replace`。再进一步，可以给文件加 `version` 字段，未来改格式时能识别旧数据。
 
 ---
@@ -800,11 +800,11 @@ reply = self.engine.say(character, "你好")
 | 我 import | `settings.py` | 只取 `API_STATE_FILE` / `DIALOGUE_LOG` / `HISTORY_LIMIT` |
 | 我 import | `characters/model.py` | 只用类型 `Character` |
 | 创建我 | `game/world.py:48` | `DialogueEngine(self.characters.values())`，全默认 |
-| 调用我 | `game/world.py:154` | 在 `worker()` 后台线程里 `say()` |
-| 读我的结果 | `game/world.py:195-221` | 从 queue 取 `Reply`，转给对话框 |
-| 读我的状态 | `game/ui.py:369-381` | `api_enabled` / `status_text` / `last_reason` |
-| 读我的历史 | `game/world.py:275` | `engine.recent(40)` 给历史记录层 |
-| 读我的原因 | `game/ui.py:515-525` | 把 reason 翻译成中文 |
+| 调用我 | `game/world.py:155` | 在 `worker()` 后台线程里 `say()` |
+| 读我的结果 | `game/world.py:197-224` | 从 queue 取 `Reply`，转给对话框 |
+| 读我的状态 | `game/ui.py:375-387` | `api_enabled` / `status_text` / `last_reason` |
+| 读我的历史 | `game/world.py:280` | `engine.recent(40)` 给历史记录层 |
+| 读我的原因 | `game/ui.py:522-532` | 把 reason 翻译成中文 |
 | 测试我 | `tests/test_dialogue.py` | 临时路径 + 假 chat_fn + 固定 clock |
 
 **接口契约（改之前先看这张表）：**
@@ -817,7 +817,7 @@ reply = self.engine.say(character, "你好")
 | 路径 | `logs/dialogue.jsonl`、`.cache/api_state.json` | 历史/冷却丢失 |
 | 线程 | `say()` 只在后台线程调用 | 窗口卡死 |
 
-`main.py:96` 还会在启动时打印 `world.engine.status_text`，所以控制台第一行就能确认当前后端。
+`main.py:107` 还会在启动时打印 `world.engine.status_text`，所以控制台第一行就能确认当前后端。
 
 ---
 
@@ -827,8 +827,8 @@ reply = self.engine.say(character, "你好")
 
 三个地方，从近到远：
 
-1. **对话框底部小字**（`game/ui.py:313-325`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
-2. **右上角 HUD**（`game/ui.py:362-381`）：`status_text` + `最近：...`。
+1. **对话框底部小字**（`game/ui.py:319-331`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
+2. **右上角 HUD**（`game/ui.py:368-387`）：`status_text` + `最近：...`。
 3. **控制台**：启动时打印后端；API 失败时打印 `[warn] DeepSeek 失败，改用本地模板：...`。
 
 ### 看日志尾部

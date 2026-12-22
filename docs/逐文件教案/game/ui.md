@@ -1,0 +1,19 @@
+# game/ui.py：手写界面与对话状态机
+
+**建议课时**：55 分钟。**前置**：Pygame Surface、条件分支。**目标**：实现文字换行的思路，描述对话框的状态转换。
+
+## 基础绘制
+
+`DIALOGUE_OPTIONS` 保存显示用按键与文本，需与 `world.PLAYER_LINES` 的前三项保持一致。`wrap_text(font,text,max_width)` 先按换行切段，逐字符测量 `font.size(candidate)[0]` 的像素宽度；超过时换行。单个字符超宽仍会保留，不保证所有行都不超过极小的宽度。
+
+`draw_panel(target,rect,*,color,alpha,border,radius)` 在 `SRCALPHA` 临时画布画填充和 `width=2` 边框，再贴到目标。`draw_keycap` 画键帽并用 `Font.render(label, True, color)` 产生文字 Surface，`True` 表示抗锯齿；`get_rect(center=...)` 方便居中。
+
+## 状态机
+
+`DialogueState` 保存 NPC、文本、玩家回显、是否 pending、原因、是否 API、已过时间和可见字符数；`typing` 比较可见长度与文本长度。`DialogueBox.open` 立即显示完整招呼；`set_pending` 清空文本并等待；`set_reply` 设置回复并从零开始打字；`update(dt)` 以 40 字符/秒推进。`handle_key(key)` 返回 `("choice", 零基索引)`、`("close",0)` 或 `None`：等待时 Esc 可退出；打字中按数字先显示全文；完成后 1～3 选择、4/Esc 关闭。
+
+`draw` 绘制头像、文字、来源徽章和选项；`subsurface` 从角色帧取头像，`transform.scale` 放大。`HUD.draw` 展示地点、后端和操作提示；`HistoryOverlay` 用 offset 和 `PAGE_SIZE=5` 从事件末尾切片，显示最近记录。`_format_time` 把 ISO 字符串格式化成时分，`_reason_label` 转换状态码。
+
+## 实验与检查
+
+离线对话时观察招呼、等待、逐字、完整四阶段，试着在打字途中按数字。问题：第一次数字键为何不提交新问题？**答**：先补全当前回复；需要再次按键选择。若 40 字符/秒、经过 0.5 秒，理论可显示多少字符？**答**：最多 20，且不超过文本总长度。

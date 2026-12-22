@@ -1,12 +1,12 @@
 # `llm.py`：把角色设定变成一句台词
 
-> 文件位置：`llm.py` · 475 行 · 难度：★★★☆☆
+> 文件位置：`llm.py` · 485 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)（环境变量和路径的思路）、[`03-characters-model.md`](03-characters-model.md)（`Character` 的字段）。[`04-data.md`](04-data.md) 可以稍后再读，但至少要知道四位居民的数据都在那里。
 >
 > 读完后你应该能回答：
 > - 一次"NPC 回一句"在发出去之前，被拼成了什么样的 JSON？
-> - 为什么这个 475 行的文件里一行 `import pygame` 都没有？这换来了什么？
+> - 为什么这个 485 行的文件里一行 `import pygame` 都没有？这换来了什么？
 > - 第一条 system 消息为什么必须逐字不变？
 > - 没有 API Key 时，那句听起来还挺像角色的台词是从哪来的？
 
@@ -141,7 +141,7 @@ $env:DEEPSEEK_API_KEY = "sk-..."
 - `text` 是**单行**字符串；
 - `time` 是 UTC 的 ISO 字符串。
 
-JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 207–209 行的 `event_to_jsonl()` 负责把事件压成这种一行。
+JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 212–214 行的 `event_to_jsonl()` 负责把事件压成这种一行。
 
 ---
 
@@ -157,21 +157,21 @@ JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最�
 | 53–54 | `DeepSeekError` | 所有 API 失败的统一出口 |
 | 57–104 | `DeepSeekConfig` | frozen 配置 + `from_env()` |
 | 107–112 | `_chat_completions_url()` | 补全 `/chat/completions` |
-| 115–164 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
-| 167–175 | `clean_text()` | 压成单行、去首尾引号 |
-| 178–183 | `clip()` | 按字符数截断 |
-| 186–204 | `make_event()` | 造严格三字段事件 |
-| 207–209 | `event_to_jsonl()` | 一条一行 |
-| 212–214 | 分隔注释 | Prompt 拼装区 |
-| 217–229 | `summarize_events()` | 本地摘要，不花钱 |
-| 232–243 | `compact_context()` | 老的做摘要、近的留原文 |
-| 246–252 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
-| 255–330 | `build_messages()` | 稳定前缀 + 动态状态 + user |
-| 333–335 | 分隔注释 | 本地模板区 |
-| 337–345 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
-| 348–355 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
-| 358–452 | `offline_reply()` | 离线时拼一句角色台词 |
-| 455–475 | `greeting_line()` | 走近时的免费招呼 |
+| 115–167 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
+| 170–179 | `clean_text()` | 压成单行、去首尾引号 |
+| 182–187 | `clip()` | 按字符数截断 |
+| 190–209 | `make_event()` | 造严格三字段事件 |
+| 212–214 | `event_to_jsonl()` | 一条一行 |
+| 217–219 | 分隔注释 | Prompt 拼装区 |
+| 222–235 | `summarize_events()` | 本地摘要，不花钱 |
+| 238–250 | `compact_context()` | 老的做摘要、近的留原文 |
+| 253–259 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
+| 262–339 | `build_messages()` | 稳定前缀 + 动态状态 + user |
+| 342–344 | 分隔注释 | 本地模板区 |
+| 346–354 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
+| 357–364 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
+| 367–462 | `offline_reply()` | 离线时拼一句角色台词 |
+| 465–485 | `greeting_line()` | 走近时的免费招呼 |
 
 ---
 
@@ -331,7 +331,7 @@ def _chat_completions_url(base_url: str) -> str:
 
 这个函数让"复制粘贴官方 base_url"和"复制粘贴完整 endpoint"都不会出错。局限是它只认这一种后缀；如果网关的路径是 `/v1/chat/completions?api-version=...`，就会拼错。遇到这种情况，把完整 URL 写进 `DEEPSEEK_BASE_URL` 也救不了，需要改代码。
 
-### 4.6 第 115–164 行：`deepseek_chat()`，一次真正的 HTTP
+### 4.6 第 115–167 行：`deepseek_chat()`，一次真正的 HTTP
 
 这是全文件唯一会花钱的函数。
 
@@ -446,7 +446,7 @@ return text
 
 > **再次强调：这个函数是阻塞的。** `urlopen` 这一行可能停 20 秒。主线程调用 = 窗口卡死 20 秒。`dialogue_engine.py` 的 docstring 和 `game/world.py` 的 `threading.Thread` 就是为这件事存在的。
 
-### 4.7 第 167–183 行：单行化与截断
+### 4.7 第 170–187 行：单行化与截断
 
 ```python
 def clean_text(value: object) -> str:
@@ -477,7 +477,7 @@ def clip(text: str, limit: int) -> str:
 
 边界：`limit=1` 时会得到 `text[:1] + "…"`，也就是 2 个字符，超过了 1。这个函数在项目里只被 `24/80/150` 这样的值调用，碰不到这个边界；如果你要复用，记得 `limit >= 2`。
 
-### 4.8 第 186–209 行：事件是这一层的产品
+### 4.8 第 190–214 行：事件是这一层的产品
 
 ```python
 def make_event(
@@ -512,9 +512,9 @@ def event_to_jsonl(event: Event) -> str:
 
 - `ensure_ascii=False`：日志里直接是"今天鱼多吗？"，不是 `\u4eca\u5929...`，用记事本能读。
 - `separators=(",", ":")`：去掉 `json.dumps` 默认的 `", "` 和 `": "` 空格。一行一条，体积小，肉眼仍然能读。
-- 结果不带换行；换行由调用方 `handle.write(... + "\n")` 补（`dialogue_engine.py:260`）。这样函数本身只负责"一条"，不负责"追加"。
+- 结果不带换行；换行由调用方 `handle.write(... + "\n")` 补（`dialogue_engine.py:266`）。这样函数本身只负责"一条"，不负责"追加"。
 
-### 4.9 第 217–252 行：不花钱的摘要
+### 4.9 第 222–259 行：不花钱的摘要
 
 历史长了会烧 token，但"把老对话全带上"通常没必要。`summarize_events` 用纯本地计算做压缩：
 
@@ -571,7 +571,7 @@ return "\n".join(
 
 单条截 80 字。这里的 `\n` 是**prompt 内部的换行**，完全没问题——我们要求的是"模型输出"单行，不是"发给模型的文本"单行。这两个概念经常被混淆。
 
-### 4.10 第 255–330 行：`build_messages()`，缓存友好的拼装
+### 4.10 第 262–339 行：`build_messages()`，缓存友好的拼装
 
 这是全文件的核心。结构如下：
 
@@ -588,7 +588,7 @@ return "\n".join(
 stable_card = render_stable_card(character)
 ```
 
-`characters/model.py:107` 的 `render_stable_card` 只取不随对话变化的东西：姓名、年龄、性别、职业、家乡、Big Five、价值观、说话风格、学历、最近 5 条人生经历。它**刻意不含** `state`（心情、位置、目标）。
+`characters/model.py:114` 的 `render_stable_card` 只取不随对话变化的东西：姓名、年龄、性别、职业、家乡、Big Five、价值观、说话风格、学历、最近 5 条人生经历。它**刻意不含** `state`（心情、位置、目标）。
 
 **第二条：所有会变的东西。**
 
@@ -664,7 +664,7 @@ else:
 
 即使这样，仍然需要 `clean_text` 兜底——**prompt 是请求，不是保证。**
 
-### 4.11 第 337–452 行：没有网络时，台词从哪来
+### 4.11 第 346–462 行：没有网络时，台词从哪来
 
 本地模板不是随机句库。它读取角色数据，按规则拼装。
 
@@ -749,7 +749,7 @@ return clip(variants[index], 150)
 
 上限 150 字。比 prompt 里要求的"100 字以内"宽一点——模板是死拼出来的，截到 100 容易把"目标"或"最近经历"整段切掉。对话框能自动换行，150 字仍可读。
 
-### 4.12 第 455–475 行：`greeting_line()`，永远免费
+### 4.12 第 465–485 行：`greeting_line()`，永远免费
 
 ```python
 def greeting_line(character: Character) -> str:
@@ -774,7 +774,7 @@ def greeting_line(character: Character) -> str:
 - 玩家还没开口，没必要先花一次 token；
 - 真正的调用留给 1/2/3 选项。
 
-`game/ui.py:143` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和第 145 行的注释"玩家刚走过来，应该马上能选话题"对上了。
+`game/ui.py:147` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和第 149 行的注释"玩家刚走过来，应该马上能选话题"对上了。
 
 注意 `terse` 分支连名字都不提，只用"她/他"，这是刻意的：陈海生这种寡言的人，不会先自报家门。性别不是"女"就一律用"他"，包括数据里可能出现的空字符串。
 
@@ -996,7 +996,7 @@ Invoke-RestMethod -Uri https://api.deepseek.com/chat/completions -Method Post -H
 
 目标：让某个角色在离线时多说一句有辨识度的话。
 
-在 `_QUIRK_FLAVORS`（第 339 行）里加一条：
+在 `_QUIRK_FLAVORS`（第 348 行）里加一条：
 
 ```python
 _QUIRK_FLAVORS = (

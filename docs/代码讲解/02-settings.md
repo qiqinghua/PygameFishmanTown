@@ -1,6 +1,6 @@
 # `settings.py`：所有可以调的数值
 
-> 文件位置：`settings.py` · 157 行 · 难度：★☆☆☆☆
+> 文件位置：`settings.py` · 161 行 · 难度：★☆☆☆☆
 >
 > 前置阅读：[`01-main.md`](01-main.md)——至少知道"主循环"和 `dt` 是什么。
 >
@@ -68,7 +68,7 @@ screen_x = col * 32          # 32 是什么？
 screen_x = col * TILE        # TILE 在 settings.py 里定义
 ```
 
-好处不只是"好看"：当你想把格子从 32 改成 24，只需要改一处；坏处是**你必须知道哪些地方真的用了这个常量**。`tests/test_map.py:44` 就硬编码了 `32`，这是一个真实存在的耦合点。
+好处不只是"好看"：当你想把格子从 32 改成 24，只需要改一处；坏处是**你必须知道哪些地方真的用了这个常量**。`tests/test_map.py:46` 就硬编码了 `32`，这是一个真实存在的耦合点。
 
 ### 2.2 格子坐标与像素坐标
 
@@ -79,7 +79,7 @@ screen_x = col * TILE        # TILE 在 settings.py 里定义
 像素 y = 行号 * TILE
 ```
 
-比如 NPC 站位 `(8, 28)` 在 32 像素格子下就是世界坐标 `(256, 896)`。`game/world.py:66-67` 正是这么算的：
+比如 NPC 站位 `(8, 28)` 在 32 像素格子下就是世界坐标 `(256, 896)`。`game/world.py:67-68` 正是这么算的：
 
 ```python
 col * TILE + TILE / 2,
@@ -92,7 +92,7 @@ row * TILE + TILE - 6,
 
 - **世界坐标**：角色在地图上的绝对位置，比如 `x=700`。
 - **屏幕坐标**：实际画在窗口里的位置。
-- **摄像机**：保存"镜头左上角在世界里的位置"，换算公式是 `screen = world - camera`（`game/camera.py:68-69`）。
+- **摄像机**：保存"镜头左上角在世界里的位置"，换算公式是 `screen = world - camera`（`game/camera.py:69-71`）。
 
 窗口是 960×640，地图是 1408×1216，所以摄像机有 448 像素的横向余量、576 像素的纵向余量可以移动。**地图必须比窗口大，镜头才有"可滚动空间"。**
 
@@ -132,10 +132,10 @@ pygame 的颜色通常是 `(R, G, B)` 三个 0–255 的整数。第四个值 `A
 | 56–91 | `COLOR_*` | 地形、UI、影子的调色板 |
 | 93–109 | `_FONT_CANDIDATES` | 三个平台的中文字体路径，按顺序找 |
 | 111–112 | `_FONT_CACHE` | `(字号, 是否粗体) → Font` |
-| 115–139 | `load_font()` | 本文件唯一的函数 |
-| 142–150 | `ROOT_DIR / LOG_DIR / ...` | 日志与 API 状态的落盘位置 |
-| 152–153 | `HISTORY_LIMIT` | prompt 最多带 20 条对话 |
-| 155–157 | `MIN_API_INTERVAL_SECONDS` | 同一 NPC 两次真实调用的最小间隔 |
+| 115–142 | `load_font()` | 本文件唯一的函数 |
+| 145–154 | `ROOT_DIR / LOG_DIR / ...` | 日志与 API 状态的落盘位置 |
+| 156–157 | `HISTORY_LIMIT` | prompt 最多带 20 条对话 |
+| 159–161 | `MIN_API_INTERVAL_SECONDS` | 同一 NPC 两次真实调用的最小间隔 |
 
 ---
 
@@ -160,7 +160,7 @@ pygame 的颜色通常是 `(R, G, B)` 三个 0–255 的整数。第四个值 `A
 
 第 17 行的 `from __future__ import annotations` 让类型注解延迟求值。对本文件最直接的好处是：`_FONT_CACHE` 的类型写成 `dict[tuple[int, bool], pygame.font.Font]` 也不会在导入时去碰 `pygame.font.Font` 这个类对象。
 
-第 21 行 `import pygame` 放在这里没问题，因为 `main.py` 是在设置完 SDL 环境变量**之后**才 import `settings` 的（`main.py:28-31` 在前，`main.py:72` 在后）。但如果你写一个测试，在 `pygame.init()` 之前 import `settings`，只要不调用 `load_font` 就不会报错。
+第 21 行 `import pygame` 放在这里没问题，因为 `main.py` 是在设置完 SDL 环境变量**之后**才 import `settings` 的（`main.py:31-37` 在前，`main.py:80` 在后）。但如果你写一个测试，在 `pygame.init()` 之前 import `settings`，只要不调用 `load_font` 就不会报错。
 
 ---
 
@@ -176,14 +176,14 @@ TILE = 32
 | 用途 | 换算 |
 | --- | --- |
 | 地图总像素 | `MAP_COLS * TILE` = 44×32 = 1408 |
-| NPC 站位 | `col * TILE + TILE / 2`（`game/world.py:66`） |
+| NPC 站位 | `col * TILE + TILE / 2`（`game/world.py:67`） |
 | 建筑碰撞盒 | 建筑用格子定义，`ensure_surface()` 时乘 `TILE` |
-| 镜头边界 | `Camera(MAP_COLS * TILE, MAP_ROWS * TILE)`（`game/world.py:72`） |
+| 镜头边界 | `Camera(MAP_COLS * TILE, MAP_ROWS * TILE)`（`game/world.py:73`） |
 
-**但角色贴图不是按 `TILE` 缩放的。** `game/art.py:306` 固定把小人放大到 `32×48`，树固定 `64×80`。所以当前的美术比例是"角色 1 格宽、1.5 格高"。
+**但角色贴图不是按 `TILE` 缩放的。** `game/art.py:309` 固定把小人放大到 `32×48`，树固定 `64×80`。所以当前的美术比例是"角色 1 格宽、1.5 格高"。
 
 > **改成 24 会怎样？**
-> 地图变成 1056×912，格子和建筑变小，但角色还是 32×48——人物会突然显得比房子还高，视觉比例崩掉。并且 `tests/test_map.py:44` 仍然按 `col * 32` 构造矩形，NPC 重叠检测会检查错位置。
+> 地图变成 1056×912，格子和建筑变小，但角色还是 32×48——人物会突然显得比房子还高，视觉比例崩掉。并且 `tests/test_map.py:46` 仍然按 `col * 32` 构造矩形，NPC 重叠检测会检查错位置。
 >
 > 结论：`TILE` 不是"随便调大调小"的参数，它和美术资源、测试、地形布局是一套的。想改它，至少要同时改 `art.py` 的角色/树尺寸和 `test_map.py` 的硬编码。
 
@@ -212,7 +212,7 @@ MAP_ROWS = 38
 > `Camera._clamp()` 会把镜头居中（`camera.py:31-36`），地图四周露出背景色。游戏不会崩，但"走到哪都看得见整张地图"，探索感消失。原作者在 docstring 第 13–14 行明确提醒了这一点。
 >
 > **如果只改 `MAP_ROWS` 不改 `tilemap.py` 会怎样？**
-> `tilemap.py:211` 用 `MAP_ROWS - 31` 自动补海，所以多出来的行会自动变成水，不会崩。但如果你加的是**列**，新列默认是草地，路和建筑不会自动延伸，需要去 `_build_terrain()` 和 `_build_buildings()` 里补。
+> `tilemap.py:212` 用 `MAP_ROWS - 31` 自动补海，所以多出来的行会自动变成水，不会崩。但如果你加的是**列**，新列默认是草地，路和建筑不会自动延伸，需要去 `_build_terrain()` 和 `_build_buildings()` 里补。
 
 地图底部为什么多留海？文件注释（第 36–37 行）说得很具体：玩家站在最南边沙滩时，镜头还能往上让一点，不被底部对话框完全挡住。**这是"玩法需求"反向影响地图尺寸的例子**，不是随便留白。
 
@@ -228,10 +228,10 @@ PLAYER_SPEED = 165.0
 `FPS` 只决定"每秒画多少次"，不决定"每秒走多远"。因为移动写的是：
 
 ```python
-step_x = dx * self.speed * dt      # game/sprites.py:182
+step_x = dx * self.speed * dt      # game/sprites.py:187
 ```
 
-`dt` 是这一帧的秒数（`main.py:108`），所以 165 的单位是**像素/秒**，不是"像素/帧"。
+`dt` 是这一帧的秒数（`main.py:119`），所以 165 的单位是**像素/秒**，不是"像素/帧"。
 
 具体手感：`165 / 32 ≈ 5.16` 格/秒。横穿整张地图 1408 像素约 8.5 秒；从桥南出生点 `(19,18)` 到阿木 `(9,13)` 的直线距离约 358 像素，不到 3 秒，绕路会久一点。
 
@@ -260,14 +260,14 @@ feet = pygame.Rect(
     round(y - PLAYER_FEET_HEIGHT + 2),
     PLAYER_FEET_WIDTH,
     PLAYER_FEET_HEIGHT,
-)                                  # game/sprites.py:200-205
+)                                  # game/sprites.py:206-211
 ```
 
 为什么只让脚碰撞？
 
 1. **上半身可以叠在建筑/树后面。** 你走到树后面时，头被树冠挡住是正常的；如果整个 32×48 都碰撞，你根本走不到树后面。
 2. **俯视角游戏的"占地"本来就在脚下。** 玩家感知的是"我站在这块地上"，不是"我的头有没有碰到墙"。
-3. **绘制排序也按脚底 `base_y` 排**（`game/world.py:255`），碰撞盒和排序基准一致，看起来才不别扭。
+3. **绘制排序也按脚底 `base_y` 排**（`game/world.py:260`），碰撞盒和排序基准一致，看起来才不别扭。
 
 > **如果把脚底盒改成 32×48 会怎样？**
 > 角色会变得"很胖"，过道要更宽，贴着建筑走会被卡住；树后面也进不去。游戏不会崩，但地图的通行感受会明显变差。
@@ -275,7 +275,7 @@ feet = pygame.Rect(
 > **如果删掉 `+ 2` 会怎样？**
 > 碰撞盒整体上移 2 像素，脚底实际能踩进障碍物 2 像素。肉眼几乎看不出来，但贴着建筑走时会有轻微"陷进去"的感觉。
 
-`INTERACT_DISTANCE = 54` 是**两个角色中心点的距离**（`game/world.py:185`、`225-227`），不是脚底盒的距离。54 像素约 1.7 格。
+`INTERACT_DISTANCE = 54` 是**两个角色中心点的距离**（`game/world.py:187`、`228-230`），不是脚底盒的距离。54 像素约 1.7 格。
 
 > **调大到 120 会怎样？**
 > 隔着一条河、隔着一堵墙也能触发对话，因为这里只算直线距离，没有做视线检测。
@@ -310,7 +310,7 @@ COLOR_SHADOW = (26, 34, 30, 90)
 COLOR_SHADOW = (26, 34, 30, 90)
 ```
 
-它被画在一张 `SRCALPHA` 的 Surface 上（`game/art.py:129-136`）：
+它被画在一张 `SRCALPHA` 的 Surface 上（`game/art.py:130-138`）：
 
 ```python
 surface = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -324,7 +324,7 @@ pygame.draw.ellipse(surface, COLOR_SHADOW, (0, 0, width, height))
 
 ---
 
-### 4.7 第 93–139 行：中文字体与缓存
+### 4.7 第 93–142 行：中文字体与缓存
 
 ```python
 _FONT_CANDIDATES = (
@@ -351,7 +351,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 
 **缓存键为什么包含 `bold`？** 因为粗体是 Font 对象的一个状态（`set_bold`），同一个字号如果先取常规再取粗体，不能共用同一个对象。键写成 `(size, bold)` 才能保证"14 号常规"和"14 号粗体"是两个条目。
 
-为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:336-339`），但 `art.py:402`、`art.py:586` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
+为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:342-345`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
 
 ```python
     for path in _FONT_CANDIDATES:
@@ -365,7 +365,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 
 这里有一个**注释与实现不一致**的地方，值得你注意：
 
-- 第 128 行注释写"粗体优先找专门的粗体文件，找不到就让 pygame 模拟加粗"；
+- 第 130 行注释写"粗体优先找专门的粗体文件，找不到就让 pygame 模拟加粗"；
 - 但循环是"找到第一个存在的文件就用"，在 Windows 上 `msyh.ttc` 一定先命中，`msyhbd.ttc` 永远轮不到；
 - 所以 `bold=True` 实际上总是"雅黑常规 + `set_bold(True)` 模拟加粗"，不是真正的粗体字重。
 
@@ -382,14 +382,14 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 `SysFont` 让 pygame 去系统字体库里按名字找，逗号分隔表示"依次尝试"。它至少保证不会因为路径写死而崩，但在 Linux 上如果系统没装这些字体，仍可能退回默认字体，中文继续显示方块。
 
 > **常见错误 1：在 `pygame.init()` 之前调用 `load_font`。**
-> 会直接报 `pygame.error: font not initialized`。本项目的调用时机都在 `World()` 构造里（`main.py:82`，在 `pygame.init()` 之后），所以没问题；你自己写测试时要先 `pygame.init()`。
+> 会直接报 `pygame.error: font not initialized`。本项目的调用时机都在 `World()` 构造里（`main.py:93`，在 `pygame.init()` 之后），所以没问题；你自己写测试时要先 `pygame.init()`。
 >
 > **常见错误 2：每次绘制都 `pygame.font.Font(path, size)`。**
 > 功能正确，但字号缓存全丢，帧率会肉眼可见地掉，尤其是在对话打字机效果下（每帧都在 render 新文字）。
 
 ---
 
-### 4.8 第 142–150 行：路径为什么用 `__file__`
+### 4.8 第 145–154 行：路径为什么用 `__file__`
 
 ```python
 ROOT_DIR = Path(__file__).resolve().parent
@@ -410,7 +410,7 @@ self.log_path.parent.mkdir(parents=True, exist_ok=True)
 self.state_path.parent.mkdir(parents=True, exist_ok=True)
 ```
 
-（`dialogue_engine.py:124-125`）。**这种"常量只描述位置，创建目录交给使用者"的分工很常见**：`settings.py` 被 import 时不应该有文件系统副作用。
+（`dialogue_engine.py:126-127`）。**这种"常量只描述位置，创建目录交给使用者"的分工很常见**：`settings.py` 被 import 时不应该有文件系统副作用。
 
 > **删掉 `DIALOGUE_LOG` 会怎样？**
 > `dialogue_engine.py:53-54` 的 import 直接失败，游戏起不来。
@@ -420,13 +420,13 @@ self.state_path.parent.mkdir(parents=True, exist_ok=True)
 
 ---
 
-### 4.9 第 152–153 行：`HISTORY_LIMIT` 与 token 成本
+### 4.9 第 156–157 行：`HISTORY_LIMIT` 与 token 成本
 
 ```python
 HISTORY_LIMIT = 20
 ```
 
-它控制 prompt 里最多带多少条**原文**对话。超过 20 条的部分不会直接丢掉，而是先在本地做摘要（`llm.py:232-243`）：
+它控制 prompt 里最多带多少条**原文**对话。超过 20 条的部分不会直接丢掉，而是先在本地做摘要（`llm.py:238-250`）：
 
 ```python
 older = all_events[:-safe_limit]
@@ -443,7 +443,7 @@ return summarize_events(older), recent
 
 ---
 
-### 4.10 第 155–157 行：600 秒闸门，以及它为什么可能不生效
+### 4.10 第 159–161 行：600 秒闸门，以及它为什么可能不生效
 
 ```python
 # 同一个 NPC 两次真实调用 DeepSeek 之间至少隔多少秒。
@@ -451,7 +451,7 @@ return summarize_events(older), recent
 MIN_API_INTERVAL_SECONDS = 600
 ```
 
-设计意图很清楚：每个 NPC 每 10 分钟最多真正调用一次 API。冷却状态按 NPC 存在 `API_STATE_FILE` 里，判断逻辑在 `dialogue_engine.py:233-237`：
+设计意图很清楚：每个 NPC 每 10 分钟最多真正调用一次 API。冷却状态按 NPC 存在 `API_STATE_FILE` 里，判断逻辑在 `dialogue_engine.py:238-242`：
 
 ```python
 last = self._last_api_at.get(character.id)
@@ -470,9 +470,9 @@ return True, "api"
 
 - `llm.py:72` 的 `DeepSeekConfig.min_interval_seconds: int = 600`；
 - `llm.py:90` 的环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`，默认字符串也是 `"600"`；
-- `DialogueEngine.__init__` 优先用传入的 `min_interval_seconds`，否则用 `config.min_interval_seconds`（`dialogue_engine.py:107-114`）。
+- `DialogueEngine.__init__` 优先用传入的 `min_interval_seconds`，否则用 `config.min_interval_seconds`（`dialogue_engine.py:109-116`）。
 
-所以你把 `settings.py` 第 157 行改成 60，**游戏行为不会变**。想真正改冷却，要么设环境变量，要么改 `llm.py` 的默认值，要么把 `settings` 的值接进 `DeepSeekConfig`。这是一个典型的"常量写了但没接线"的问题。
+所以你把 `settings.py` 第 161 行改成 60，**游戏行为不会变**。想真正改冷却，要么设环境变量，要么改 `llm.py` 的默认值，要么把 `settings` 的值接进 `DeepSeekConfig`。这是一个典型的"常量写了但没接线"的问题。
 
 > **改成 0 会怎样（假设接了线）？**
 > 每次对话都真的请求 API，响应变慢、成本上升；没网时每次都要等超时才降级，手感明显变差。
@@ -503,10 +503,10 @@ return True, "api"
 
 | 调用方 | 字号/粗体 | 用途 |
 | --- | --- | --- |
-| `game/world.py:87-88` | 14 粗 / 13 | NPC 名字、提示 |
-| `game/ui.py:336-339` | 26 / 14 / 16 / 15 | 对话框、HUD |
-| `game/art.py:402,586` | 12 / 11 | 招牌、小标签 |
-| `game/world.py:301,382` | 14 粗 / 14 | 名字标签、历史面板 |
+| `game/world.py:88-89` | 14 粗 / 13 | NPC 名字、提示 |
+| `game/ui.py:342-345` | 26 / 14 / 16 / 15 | 对话框、HUD |
+| `game/art.py:406,590` | 12 / 11 | 招牌、小标签 |
+| `game/world.py:307,388` | 14 粗 / 14 | 名字标签、历史面板 |
 
 **为什么返回 Font 而不是返回渲染好的 Surface？** 因为文字内容每帧都在变（打字机效果），Font 负责"字形"，`render` 负责"这一句话"，两者生命周期不同。
 
@@ -516,7 +516,7 @@ return True, "api"
 
 | 方向 | 文件 | 用到的名字 | 约定 |
 | --- | --- | --- | --- |
-| 我被调用 | `main.py:72` | `FPS / SCREEN_*` | 决定窗口大小与主循环节拍 |
+| 我被调用 | `main.py:80` | `FPS / SCREEN_*` | 决定窗口大小与主循环节拍 |
 | 我被调用 | `game/world.py:26-34` | `INTERACT_DISTANCE / MAP_* / SCREEN_* / TILE / load_font` | 组装场景 |
 | 我被调用 | `game/tilemap.py:38-56` | `COLOR_* / MAP_* / TILE` | 地形与建筑 |
 | 我被调用 | `game/art.py:30-42` | 地形颜色 / `COLOR_SHADOW` / `load_font` | 像素画 |
@@ -590,7 +590,7 @@ TILE = 24
 
 1. 地图变成 1056×912，镜头余量变小；
 2. 建筑变小，但角色仍是 32×48，比例失调；
-3. `tests/test_map.py:44` 的 `pygame.Rect(col * 32, row * 32, 32, 32)` 仍在按 32 算，重叠检测不再可信；
+3. `tests/test_map.py:46` 的 `pygame.Rect(col * 32, row * 32, 32, 32)` 仍在按 32 算，重叠检测不再可信；
 4. `game/art.py` 的树、招牌、影子尺寸都不随 `TILE` 变。
 
 把第 3 条修好（把测试里的 `32` 换成 `TILE`）是很好的练习：你会亲身体会"常量没有集中使用"的代价。
@@ -604,7 +604,7 @@ TILE = 24
 COLOR_NIGHT_HINT = (120, 140, 190)
 ```
 
-第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:396-411`，当前用 `COLOR_UI_TEXT`：
+第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:402-417`，当前用 `COLOR_UI_TEXT`：
 
 ```python
         # 靠近 NPC 时的交互提示

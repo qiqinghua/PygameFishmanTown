@@ -1,6 +1,6 @@
 # `tests/test_map.py`：给地图装一根保险丝
 
-> 文件位置：`tests/test_map.py` · 71 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_map.py` · 73 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`08-game-tilemap.md`](08-game-tilemap.md)（`TownMap`、`grid`、`SOLID_TILES`、BFS 可达性）。没读第 8 篇也能跟，但至少要知道"格子坐标"和"像素坐标"的区别。
 >
@@ -118,17 +118,17 @@ pygame.error: No video mode has been set
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
 | 1–5 | 模块 docstring | 说明这是"地图设计的保险丝" |
-| 7–16 | 导入与环境变量 | 先设 dummy 驱动，再导入 pygame 和 `TownMap` |
-| 19–24 | 类 + `setUpClass` | 初始化 pygame，创建 64×64 的假屏幕 |
-| 26–27 | `setUp` | 每个测试新建一张地图 |
-| 29–30 | `test_spawn_is_walkable` | 出生点必须能站人 |
-| 32–35 | `test_every_npc_is_reachable` | 四位 NPC 都必须走得到 |
-| 37–40 | `test_every_npc_has_building` | 每位 NPC 都要有对应建筑 |
-| 42–47 | `test_npc_tiles_do_not_overlap_buildings_or_boats` | NPC 站位不能压建筑/船/石头 |
-| 49–54 | `test_terrain_contains_expected_features` | 水、沙、草、树、栅栏都要真的出现 |
-| 56–63 | `test_water_is_not_walkable` | 水格必须被碰撞函数拒绝 |
-| 65–67 | `test_rect_walkable_rejects_out_of_bounds` | 负坐标矩形不能走 |
-| 70–71 | `unittest.main()` | 允许直接 `python tests/test_map.py` |
+| 7–17 | 导入与环境变量 | 先设 dummy 驱动，再导入 pygame 和 `TownMap` |
+| 20–25 | 类 + `setUpClass` | 初始化 pygame，创建 64×64 的假屏幕 |
+| 27–28 | `setUp` | 每个测试新建一张地图 |
+| 30–31 | `test_spawn_is_walkable` | 出生点必须能站人 |
+| 33–37 | `test_every_npc_is_reachable` | 四位 NPC 都必须走得到 |
+| 39–42 | `test_every_npc_has_building` | 每位 NPC 都要有对应建筑 |
+| 44–49 | `test_npc_tiles_do_not_overlap_buildings_or_boats` | NPC 站位不能压建筑/船/石头 |
+| 51–56 | `test_terrain_contains_expected_features` | 水、沙、草、树、栅栏都要真的出现 |
+| 58–65 | `test_water_is_not_walkable` | 水格必须被碰撞函数拒绝 |
+| 67–69 | `test_rect_walkable_rejects_out_of_bounds` | 负坐标矩形不能走 |
+| 72–73 | `unittest.main()` | 允许直接 `python tests/test_map.py` |
 
 ---
 
@@ -146,7 +146,7 @@ pygame.error: No video mode has been set
 
 "保险丝"这个比喻很准确：它不保证地图好看，只保证**电流还能通过**。测试不是"地图设计器"，它只在你改坏时熔断。
 
-### 4.2 第 7–16 行：环境变量必须抢在 pygame 前面
+### 4.2 第 7–17 行：环境变量必须抢在 pygame 前面
 
 ```python
 from __future__ import annotations
@@ -171,7 +171,7 @@ from game.tilemap import FENCE, GRASS, SAND, TREE, WATER, TownMap
 
 用 `setdefault` 而不是 `=`：如果开发者自己在环境里指定了别的驱动（比如想在有显示器时用真窗口调试），就尊重环境，不强行覆盖。
 
-### 4.3 第 19–24 行：`setUpClass` 只做"让 pygame 能画"
+### 4.3 第 20–25 行：`setUpClass` 只做"让 pygame 能画"
 
 ```python
 class TownMapTests(unittest.TestCase):
@@ -188,7 +188,7 @@ class TownMapTests(unittest.TestCase):
 
 > 这里没有写 `tearDownClass` 去 `pygame.quit()`。pygame 的显示是进程级全局状态，同一进程里可能还有别的测试模块要用；提前 quit 会让测试顺序变得重要。进程结束时操作系统会回收，不写反而更安全。
 
-### 4.4 第 26–27 行：每个测试一张新地图
+### 4.4 第 27–28 行：每个测试一张新地图
 
 ```python
 def setUp(self) -> None:
@@ -199,7 +199,7 @@ def setUp(self) -> None:
 
 如果以后地图更大、构造更慢，可以改成 `setUpClass` 共享一张只读地图；但那时要非常小心，别让某个测试修改它。
 
-### 4.5 第 29–30 行：出生点必须能走
+### 4.5 第 30–31 行：出生点必须能走
 
 ```python
 def test_spawn_is_walkable(self) -> None:
@@ -216,7 +216,7 @@ def test_spawn_is_walkable(self) -> None:
 
 如果出生点被挪进河里、树里、建筑里，这个测试失败。**但要注意：`TownMap.__init__` 里的 `_validate_geometry()` 已经会先抛异常。** 所以真把出生点改坏，你会看到 `setUp` 报错，而不是这个测试单独失败。这个测试是第二道防线：万一以后有人删掉构造期自检，它还在。
 
-### 4.6 第 32–35 行：每位 NPC 都必须走得到
+### 4.6 第 33–37 行：每位 NPC 都必须走得到
 
 ```python
 def test_every_npc_is_reachable(self) -> None:
@@ -231,7 +231,7 @@ def test_every_npc_is_reachable(self) -> None:
 
 `subTest` 的作用见 4.3 之后的专门小节。
 
-### 4.7 第 37–40 行：每位 NPC 都要有建筑
+### 4.7 第 39–42 行：每位 NPC 都要有建筑
 
 ```python
 def test_every_npc_has_building(self) -> None:
@@ -255,7 +255,7 @@ def building_for(self, npc_id: str) -> Building | None:
 
 它的局限：**只检查"存在"，不检查"离得近"或"门朝哪"**。建筑可以在地图另一头，测试仍然通过。想更严格，可以断言建筑矩形和 NPC 站位的距离在若干格以内。
 
-### 4.8 第 42–47 行：NPC 站位不能压碰撞体
+### 4.8 第 44–49 行：NPC 站位不能压碰撞体
 
 ```python
 def test_npc_tiles_do_not_overlap_buildings_or_boats(self) -> None:
@@ -275,7 +275,7 @@ def test_npc_tiles_do_not_overlap_buildings_or_boats(self) -> None:
 
 和出生点一样，`_validate_geometry()` 也检查了 NPC 与 `solid_rects` 的重叠，所以这里同样是"第二道防线"。
 
-### 4.9 第 49–54 行：关键地形必须真的存在
+### 4.9 第 51–56 行：关键地形必须真的存在
 
 ```python
 codes = {code for row in self.town.grid for code in row}
@@ -294,7 +294,7 @@ for code in (WATER, SAND, GRASS, TREE, FENCE):
 
 注释提到了"路、桥"，但元组里只有 `WATER, SAND, GRASS, TREE, FENCE`，没有 `ROAD` 和 `BRIDGE`。这不是 bug，只是测试比注释窄：路和桥的存在由其他测试间接保证（NPC 站在路上、BFS 要过桥）。如果你想严格对齐注释，把 `ROAD, BRIDGE` 加进元组即可。
 
-### 4.10 第 56–63 行：水不能走
+### 4.10 第 58–65 行：水不能走
 
 ```python
 for row_index, row in enumerate(self.town.grid):
@@ -311,7 +311,7 @@ self.fail("地图里没有水")
 
 局限：只测第一格水。如果某次改动让大部分水可走、但第一格仍然是不可走，这个测试抓不到。更严格的做法是遍历所有水格。
 
-### 4.11 第 65–67 行：越界矩形不能走
+### 4.11 第 67–69 行：越界矩形不能走
 
 ```python
 def test_rect_walkable_rejects_out_of_bounds(self) -> None:
@@ -337,7 +337,7 @@ if (
 
 它只测了左上越界，没有测右下越界。可以再补一个 `Rect(width*TILE - 10, height*TILE - 10, 40, 40)`。
 
-### 4.12 第 70–71 行：允许直接运行
+### 4.12 第 72–73 行：允许直接运行
 
 ```python
 if __name__ == "__main__":

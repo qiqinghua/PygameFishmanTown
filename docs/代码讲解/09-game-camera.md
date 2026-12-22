@@ -1,6 +1,6 @@
 # `game/camera.py`：只保存两个数字的取景框
 
-> 文件位置：`game/camera.py` · 76 行 · 难度：★★☆☆☆
+> 文件位置：`game/camera.py` · 79 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`01-main.md`](01-main.md)（`dt` 是什么）、[`08-game-tilemap.md`](08-game-tilemap.md)（地图为什么比窗口大）。
 >
@@ -26,9 +26,9 @@
 
 ```
 main.py 主循环
-  └─ World.update(dt, keys)                        world.py:166
+  └─ World.update(dt, keys)                        world.py:168
        ├─ player.update(...)                        改变 player.x / player.y
-       └─ camera.follow(player.x, player.y, dt)     world.py:189
+       └─ camera.follow(player.x, player.y, dt)     world.py:191
                                                       │
                                                       ▼
                                           camera.x / camera.y
@@ -36,11 +36,11 @@ main.py 主循环
                                                       │
 World.draw(screen)                                    │
   ├─ 地面：ground_surface.blit(...,                     │
-  │        Rect(camera.ix, camera.iy, W, H))          world.py:239
+  │        Rect(camera.ix, camera.iy, W, H))          world.py:243
   ├─ 物件 / NPC / 玩家：item.draw(screen, camera)       │
   │     └─ camera.world_to_screen(self.x, self.y) ─────┘
-  ├─ 名字标签：npc.name_anchor(camera)                world.py:281
-  └─ F3 调试层：rect.move(-camera.ix, -camera.iy)      world.py:358
+  ├─ 名字标签：npc.name_anchor(camera)                world.py:286
+  └─ F3 调试层：rect.move(-camera.ix, -camera.iy)      world.py:364
 ```
 
 两个方向要分清：
@@ -48,7 +48,7 @@ World.draw(screen)                                    │
 - **更新阶段**：摄像机读玩家的位置，把自己往前挪一点（`follow`）。
 - **绘制阶段**：所有东西读摄像机的 `ix/iy`，把自己换算到屏幕上。
 
-摄像机本身从不接触 `pygame.Surface`，也不 import `Player`。这种"只做坐标变换"的定位，让它能被单独测试，也能被截图模式直接 `snap_to`（`world.py:395`）。
+摄像机本身从不接触 `pygame.Surface`，也不 import `Player`。这种"只做坐标变换"的定位，让它能被单独测试，也能被截图模式直接 `snap_to`（`world.py:401`）。
 
 ---
 
@@ -118,11 +118,11 @@ factor = 1 - exp(-k * dt)
 | 20–25 | `Camera.__init__` | 只保存地图尺寸和浮点坐标 |
 | 27–38 | `_clamp` | 边界钳制 / 小地图居中 |
 | 40–44 | `snap_to` | 立刻对准（初始化、截图） |
-| 46–57 | `follow` | 每帧平滑追随 |
-| 59–66 | `ix` / `iy` | 取整后的镜头坐标 |
-| 68–69 | `world_to_screen` | 单点换算 |
-| 71–72 | `apply` | 整个 Rect 换算 |
-| 74–76 | `view_rect` | 当前可见的世界矩形 |
+| 46–58 | `follow` | 每帧平滑追随 |
+| 60–67 | `ix` / `iy` | 取整后的镜头坐标 |
+| 69–71 | `world_to_screen` | 单点换算 |
+| 73–75 | `apply` | 整个 Rect 换算 |
+| 77–79 | `view_rect` | 当前可见的世界矩形 |
 
 ---
 
@@ -175,7 +175,7 @@ x 轴和 y 轴完全对称，可以只看横向：
 
 > **常见坑**：以为 `_clamp` 只处理"别走出去"。它还负责小地图居中。把 `if/else` 改成一句 `self.x = min(max(self.x, 0), max_x)`，小地图就会贴死在左上角，右侧和底部全是黑边。
 
-### 4.3 第 40–44 行 vs 第 46–57 行：瞬移与平滑
+### 4.3 第 40–44 行 vs 第 46–58 行：瞬移与平滑
 
 ```python
 def snap_to(self, target_x: float, target_y: float) -> None:
@@ -197,12 +197,12 @@ def follow(self, target_x: float, target_y: float, dt: float) -> None:
 
 两者算的 `desired` 完全一样，差别是赋值方式：
 
-- `snap_to`：`self.x = desired`，一步到位。用在两处——`World.__init__` 创建好玩家后（`world.py:73`），以及截图模式（`world.py:395`）。否则第一帧镜头会从 `(0,0)` 慢慢飘过去，截图里玩家可能不在画面中。
-- `follow`：只走剩余距离的一部分。用在每帧 `update` 末尾（`world.py:189`）。
+- `snap_to`：`self.x = desired`，一步到位。用在两处——`World.__init__` 创建好玩家后（`world.py:74`），以及截图模式（`world.py:401`）。否则第一帧镜头会从 `(0,0)` 慢慢飘过去，截图里玩家可能不在画面中。
+- `follow`：只走剩余距离的一部分。用在每帧 `update` 末尾（`world.py:191`）。
 
 顺序很重要：`World.update` 先更新玩家，再 `camera.follow`，所以摄像机追的是**这一帧的新位置**。如果反过来，镜头会永远慢一帧。
 
-### 4.4 第 54 行：`1 - exp(-8 * dt)` 到底好在哪
+### 4.4 第 55 行：`1 - exp(-8 * dt)` 到底好在哪
 
 先把 `8` 放一边，只看结构。设目标静止，剩余距离为 `D`，一帧后：
 
@@ -233,7 +233,7 @@ D_new = D * exp(-8 * dt)
 > **为什么不在 `follow` 里再乘 `dt`？**
 > 不用。`factor` 里已经含了 `dt`，再乘一次会变成"速度乘时间再乘时间"，帧率一低镜头几乎不动。
 
-### 4.5 第 59–76 行：三个换算工具和取整
+### 4.5 第 60–79 行：三个换算工具和取整
 
 ```python
 @property
@@ -260,8 +260,8 @@ def view_rect(self) -> pygame.Rect:
 
 | 名字 | 输入 | 输出 | 本作在哪用 |
 | --- | --- | --- | --- |
-| `ix/iy` | 无 | 整数镜头坐标 | 地面裁剪 `world.py:243`、调试框 `world.py:358` |
-| `world_to_screen` | 世界坐标点 | 整数屏幕坐标 | 角色绘制 `sprites.py:119`、名字锚点 `sprites.py:131` |
+| `ix/iy` | 无 | 整数镜头坐标 | 地面裁剪 `world.py:247`、调试框 `world.py:364` |
+| `world_to_screen` | 世界坐标点 | 整数屏幕坐标 | 角色绘制 `sprites.py:122`、名字锚点 `sprites.py:134` |
 | `apply` | 世界 Rect | 平移后的 Rect | 目前没有调用者，留给需要整块平移的代码 |
 | `view_rect` | 无 | 可见世界区域 | 目前没有调用者，可用于视锥裁剪 |
 
@@ -272,7 +272,7 @@ def view_rect(self) -> pygame.Rect:
 ### 4.6 三个容易踩的坑
 
 > **常见坑 1：把 `follow` 放进 `draw`。**
-> 绘制函数应该是只读的。每帧 `draw` 可能被调用多次（比如截图、调试），镜头就会追多次。更新只放在 `update` 里（`world.py:189`）。
+> 绘制函数应该是只读的。每帧 `draw` 可能被调用多次（比如截图、调试），镜头就会追多次。更新只放在 `update` 里（`world.py:191`）。
 
 > **常见坑 2：忘了 `_clamp` 的顺序。**
 > 必须先插值、再钳制。如果先钳制再插值，镜头会在边界处"先停住又被拉出去"，产生一帧的过冲。
@@ -288,7 +288,7 @@ def view_rect(self) -> pygame.Rect:
 
 ### `Camera(map_width, map_height)`
 
-- **参数**：地图像素尺寸。`World` 传的是 `MAP_COLS * TILE, MAP_ROWS * TILE`（`world.py:72`）。
+- **参数**：地图像素尺寸。`World` 传的是 `MAP_COLS * TILE, MAP_ROWS * TILE`（`world.py:73`）。
 - **初始状态**：`x = y = 0.0`，即取景框在地图左上角。
 - **副作用**：无。
 - **边界**：尺寸传 0 也不会崩，`_clamp` 会把镜头居中到负坐标。
@@ -310,7 +310,7 @@ def view_rect(self) -> pygame.Rect:
 
 - **参数**：目标点、这一帧的秒数。
 - **行为**：朝理想位置插值 `1 - exp(-8dt)`，再钳制。
-- **边界**：`dt = 0` 时 `factor = 0`，完全不动的；`dt` 很大时 `factor → 1`，退化成 `snap_to`。主循环已把 `dt` 限制在 0.05（`main.py:108`），所以不会真的瞬移。
+- **边界**：`dt = 0` 时 `factor = 0`，完全不动的；`dt` 很大时 `factor → 1`，退化成 `snap_to`。主循环已把 `dt` 限制在 0.05（`main.py:119`），所以不会真的瞬移。
 - **不负责**：读取键盘、判断玩家是否在移动。玩家停下时镜头仍会继续收敛到目标。
 
 ### `ix` / `iy`（property）
@@ -322,7 +322,7 @@ def view_rect(self) -> pygame.Rect:
 
 - **参数**：任意世界坐标（浮点）。
 - **返回**：屏幕坐标，已取整。
-- **边界**：结果可能为负或超过窗口，调用者自己决定要不要画（例如名字标签在 `world.py:282` 做了范围检查）。
+- **边界**：结果可能为负或超过窗口，调用者自己决定要不要画（例如名字标签在 `world.py:287` 做了范围检查）。
 
 ### `apply(rect) -> pygame.Rect`
 
@@ -342,12 +342,12 @@ def view_rect(self) -> pygame.Rect:
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我依赖 | `settings.py` | `SCREEN_WIDTH / SCREEN_HEIGHT`，窗口尺寸变了自动生效 |
-| 我被创建 | `game/world.py:72` | 传地图像素尺寸 |
-| 我被调用 | `game/world.py:73, 395` | `snap_to` 初始化 / 截图 |
-| 我被调用 | `game/world.py:189` | 每帧 `follow` |
-| 我被读取 | `game/world.py:243` | 地面只 blit 可见区域 |
-| 我被读取 | `game/world.py:358-372` | F3 调试框平移 |
-| 我服务 | `game/sprites.py:119, 131` | `Actor.draw` / `name_anchor` 调 `world_to_screen` |
+| 我被创建 | `game/world.py:73` | 传地图像素尺寸 |
+| 我被调用 | `game/world.py:74, 401` | `snap_to` 初始化 / 截图 |
+| 我被调用 | `game/world.py:191` | 每帧 `follow` |
+| 我被读取 | `game/world.py:247` | 地面只 blit 可见区域 |
+| 我被读取 | `game/world.py:364-378` | F3 调试框平移 |
+| 我服务 | `game/sprites.py:122, 134` | `Actor.draw` / `name_anchor` 调 `world_to_screen` |
 
 **接口契约**：`Actor.draw(target, camera)` 只要求 `camera` 有 `world_to_screen`。如果你写一个假的 camera（比如固定不动的测试替身），只要实现这一个方法，角色就能画。
 
@@ -361,7 +361,7 @@ def view_rect(self) -> pygame.Rect:
 | 镜头是否抖动 | 按 `F3`，看红/黄/绿框是否跟着地面一起抖；或录屏逐帧看 |
 | 玩家为什么贴边 | 走到地图最右，看 `camera.x` 是否停在 `1408-960=448` |
 | 小地图居中是否生效 | 临时把 `MAP_COLS/MAP_ROWS` 调小（只改本地实验分支），看两侧黑边是否对称 |
-| 截图里玩家不在中间 | 检查 `prepare_screenshot` 是否调了 `snap_to`（`world.py:395`） |
+| 截图里玩家不在中间 | 检查 `prepare_screenshot` 是否调了 `snap_to`（`world.py:401`） |
 
 一个安全的观察方法：在 `follow` 里只打印"变化超过 0.5 像素"的帧，避免每秒 60 行刷屏。
 
@@ -378,7 +378,7 @@ if abs(self.x - old) > 0.5:
 
 ### 练习 1（简单）：改 `8`，感受跟随
 
-把 `camera.py:54` 的 `8.0` 依次改成 `2.0`、`30.0`，各跑 30 秒。
+把 `camera.py:55` 的 `8.0` 依次改成 `2.0`、`30.0`，各跑 30 秒。
 
 ```python
 factor = 1.0 - math.exp(-2.0 * dt)    # 很拖，像镜头被绳子拉着

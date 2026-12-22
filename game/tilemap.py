@@ -201,6 +201,7 @@ class TownMap:
 
     def _fill(self, col: int, row: int, w: int, h: int, code: str) -> None:
         """把一块矩形区域刷成同一种地形，自动裁掉越界部分。"""
+        # range 的终点不包含在内；max/min 把起止坐标裁到地图范围。
         for y in range(max(0, row), min(self.height, row + h)):
             for x in range(max(0, col), min(self.width, col + w)):
                 self.grid[y][x] = code
@@ -488,6 +489,8 @@ class TownMap:
         这是最常用的 2D 性能技巧：静态背景只画一次。
         如果不这么做，每帧要画 1496 个格子的草叶和水纹，没必要。
         """
+        # Surface((宽, 高)) 创建离屏画布；convert() 匹配显示格式，
+        # 所以调用前需要先用 display.set_mode 创建显示 Surface。
         surface = pygame.Surface(
             (self.width * TILE, self.height * TILE)
         ).convert()
@@ -600,6 +603,7 @@ class TownMap:
             return False
         if self.grid[row][col] in SOLID_TILES:
             return False
+        # 这里仅检查格子中心，是寻路近似；玩家移动使用更严格的 rect_walkable。
         center = _TILE_RECTS[row][col].center
         return not any(solid.collidepoint(center) for solid in self.solid_rects)
 
@@ -613,6 +617,8 @@ class TownMap:
         ):
             return False
 
+        # Rect 的 right/bottom 是排他边界：减 1 才是最后一个实际占用的像素。
+        # // 将像素坐标映射回格子坐标。
         left = rect.left // TILE
         right = (rect.right - 1) // TILE
         top = rect.top // TILE
@@ -642,6 +648,7 @@ class TownMap:
         if not self.tile_walkable(*start):
             return set()
 
+        # BFS 按层访问四邻格；seen 避免重复入队及在环形路径中无限循环。
         seen = {start}
         queue = [start]
         while queue:
@@ -659,6 +666,7 @@ class TownMap:
         """NPC 自己站的格子，或者它上下左右一格，能不能走到。"""
         col, row = self.npc_tiles[npc_id]
         reachable = self.reachable_tiles()
+        # 集合交集非空表示自身或至少一个四邻格可从出生点到达。
         candidates = {(col, row)}
         for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             candidates.add((col + dc, row + dr))

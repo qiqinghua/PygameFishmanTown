@@ -1,6 +1,6 @@
 # `characters/model.py`：角色的数据结构
 
-> 文件位置：`characters/model.py` · 129 行 · 难度：★★☆☆☆
+> 文件位置：`characters/model.py` · 137 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)。这一篇开始进入"数据"，不再关心窗口和像素。
 >
@@ -70,7 +70,7 @@
 
 它**不会**自动生成 `to_json`、`validate`、`copy`。这个文件里的 `to_dict` 是手写的，`render_*` 也是手写的。
 
-一个关键规则：**有默认值的字段必须排在没有默认值的字段后面。** 所以 `Character` 的 `id / identity / personality / education` 在前，`relationships / life_events / state` 在后（`model.py:85-91`）。
+一个关键规则：**有默认值的字段必须排在没有默认值的字段后面。** 所以 `Character` 的 `id / identity / personality / education` 在前，`relationships / life_events / state` 在后（`model.py:88-94`）。
 
 ### 2.2 类型注解在运行时基本不检查
 
@@ -98,7 +98,7 @@ length: Literal["terse", "normal", "verbose"] = "normal"
 
 `Literal` 表示"只允许这几个字面量之一"。但运行时你写 `SpeechStyle(length="短")` 也不会报错。它和普通 `str` 的区别只在静态检查阶段。
 
-本文件只对 `SpeechStyle` 的两个字段用了 `Literal`；`Relationship.type`、`LifeEvent.type` 仍然是普通 `str`（`model.py:65,72`）。这是一个有意的松绑：关系类型和事件类型未来可能扩展，不想让类型检查器频繁报错。
+本文件只对 `SpeechStyle` 的两个字段用了 `Literal`；`Relationship.type`、`LifeEvent.type` 仍然是普通 `str`（`model.py:68,75`）。这是一个有意的松绑：关系类型和事件类型未来可能扩展，不想让类型检查器频繁报错。
 
 ### 2.4 可变默认值陷阱
 
@@ -133,7 +133,7 @@ speech_style: SpeechStyle = SpeechStyle()          # 所有实例共享一个对
 speech_style: SpeechStyle = field(default_factory=SpeechStyle)  # 每个实例一个
 ```
 
-本文件在 `model.py:54`、`model.py:91` 都用了 `default_factory`，这是正确的。
+本文件在 `model.py:57`、`model.py:94` 都用了 `default_factory`，这是正确的。
 
 ### 2.5 prompt 前缀缓存
 
@@ -154,19 +154,19 @@ speech_style: SpeechStyle = field(default_factory=SpeechStyle)  # 每个实例�
 | 6–10 | `VALUE_TAGS` | 价值观词表，末尾有 `other` |
 | 12–23 | `RELATION_TYPES` | 关系类型词表 |
 | 25–28 | `LIFE_EVENT_TYPES` | 人生事件类型词表 |
-| 31–37 | `Identity` | 姓名、年龄、性别、职业、故乡 |
-| 39–43 | `SpeechStyle` | 话长、语气、口头习惯 |
-| 45–54 | `Personality` | Big Five + 价值观 + 说话风格 |
-| 56–60 | `Education` | 学历、学校、领域 |
-| 62–67 | `LifeEvent` | 时间、类型、描述、参与者 |
-| 69–75 | `Relationship` | 对象、类型、好感、信任、历史 |
-| 77–81 | `CharacterState` | 位置、心情、当前目标 |
-| 83–91 | `Character` | 把上面全部组合起来 |
-| 94–95 | `find_relationship()` | 按 id 找一条关系 |
-| 97–102 | `mutual_affinity()` | 双向好感取平均 |
-| 104–105 | `to_dict()` | dataclass → 普通 dict |
-| 107–122 | `render_stable_card()` | 稳定前缀，给 prompt 用 |
-| 124–129 | `render_dynamic_state()` | 会变的状态，放在后面 |
+| 33–39 | `Identity` | 姓名、年龄、性别、职业、故乡 |
+| 41–46 | `SpeechStyle` | 话长、语气、口头习惯 |
+| 48–57 | `Personality` | Big Five + 价值观 + 说话风格 |
+| 59–63 | `Education` | 学历、学校、领域 |
+| 65–70 | `LifeEvent` | 时间、类型、描述、参与者 |
+| 72–78 | `Relationship` | 对象、类型、好感、信任、历史 |
+| 80–84 | `CharacterState` | 位置、心情、当前目标 |
+| 86–94 | `Character` | 把上面全部组合起来 |
+| 97–99 | `find_relationship()` | 按 id 找一条关系 |
+| 101–108 | `mutual_affinity()` | 双向好感取平均 |
+| 110–112 | `to_dict()` | dataclass → 普通 dict |
+| 114–130 | `render_stable_card()` | 稳定前缀，给 prompt 用 |
+| 132–137 | `render_dynamic_state()` | 会变的状态，放在后面 |
 
 ---
 
@@ -212,7 +212,7 @@ VALUE_TAGS = (
 
 ---
 
-### 4.3 第 31–37 行：`Identity` 全是必填
+### 4.3 第 33–39 行：`Identity` 全是必填
 
 ```python
 @dataclass
@@ -226,14 +226,14 @@ class Identity:
 
 五个字段都没有默认值，所以构造时必须全给。这是合理的：一个没有名字或年龄的角色，在对话里没有意义。
 
-`age` 是整数，不做范围校验；`gender` 是自由字符串（数据里用"男/女"），不是枚举。这样写的好处是简单，坏处是未来做"称呼代词"时只能像 `llm.py:466` 那样判断 `== "女"`，其他值一律当"他"。
+`age` 是整数，不做范围校验；`gender` 是自由字符串（数据里用"男/女"），不是枚举。这样写的好处是简单，坏处是未来做"称呼代词"时只能像 `llm.py:476` 那样判断 `== "女"`，其他值一律当"他"。
 
 > **加一个必填字段会怎样？**
 > `data.py` 里四处 `Identity(...)` 全部要补参数，Web 端构造角色的地方也要补。**新增必填字段是破坏性变更。** 新增带默认值的字段则相对安全。
 
 ---
 
-### 4.4 第 39–43 行：`SpeechStyle`
+### 4.4 第 41–46 行：`SpeechStyle`
 
 ```python
 @dataclass
@@ -245,16 +245,16 @@ class SpeechStyle:
 
 三个字段分别控制"说多长、什么语气、有什么口头习惯"。
 
-`quirks` 不是随便的装饰。`llm.py:348-355` 会把这些字符串拼起来做正则匹配，命中"潮汐/鱼汛""榫卯/木料""光影/颜色"时，离线模板会插入对应的风味句。**所以 quirk 的措辞是有下游依赖的，不只是给人看。**
+`quirks` 不是随便的装饰。`llm.py:357-364` 会把这些字符串拼起来做正则匹配，命中"潮汐/鱼汛""榫卯/木料""光影/颜色"时，离线模板会插入对应的风味句。**所以 quirk 的措辞是有下游依赖的，不只是给人看。**
 
-`length` / `tone` 的取值会被 `offline_reply` 直接使用（`llm.py:376`、`llm.py:416-419`）。如果你新造一个 `tone="幽默"`，静态检查不会拦，但离线模板的 `tone_open` 字典里没有这个键，会走默认分支——不会崩，只是风味丢失。
+`length` / `tone` 的取值会被 `offline_reply` 直接使用（`llm.py:385`、`llm.py:426-429`）。如果你新造一个 `tone="幽默"`，静态检查不会拦，但离线模板的 `tone_open` 字典里没有这个键，会走默认分支——不会崩，只是风味丢失。
 
 > **把 `quirks` 写成 `quirks: list[str] = []` 会怎样？**
 > Python 3.11+ 直接 `ValueError`，模块导入失败。这就是为什么这里必须用 `field(default_factory=list)`。
 
 ---
 
-### 4.5 第 45–54 行：Big Five 与价值观
+### 4.5 第 48–57 行：Big Five 与价值观
 
 ```python
 @dataclass
@@ -288,7 +288,7 @@ class Personality:
 
 ---
 
-### 4.6 第 56–60 行：`Education`
+### 4.6 第 59–63 行：`Education`
 
 ```python
 @dataclass
@@ -298,13 +298,13 @@ class Education:
     fields: list[str] = field(default_factory=list)
 ```
 
-`level` 是"学历层次"，`fields` 是"学过的领域/手艺"。阿木的数据是 `level="自学"`、`fields=["木工", "船体修补"]`（`data.py:257-261`），说明这个模型并不强制"学历 = 学校"。
+`level` 是"学历层次"，`fields` 是"学过的领域/手艺"。阿木的数据是 `level="自学"`、`fields=["木工", "船体修补"]`（`data.py:259-263`），说明这个模型并不强制"学历 = 学校"。
 
 三个字段都有默认值，所以 `Education()` 是合法的空学历。这带来一个渲染边界：`render_stable_card` 会输出"学历：，领域：无。"——中间是空的。当前四位居民都填了 `level`，所以看不到这个问题。
 
 ---
 
-### 4.7 第 62–67 行：`LifeEvent`
+### 4.7 第 65–70 行：`LifeEvent`
 
 ```python
 @dataclass
@@ -323,9 +323,9 @@ class LifeEvent:
 
 所以代码从不按 `time` 排序，而是**依赖列表本身的顺序**：
 
-- `render_stable_card` 取 `c.life_events[-5:]`（`model.py:121`）；
-- `llm.py:275` 取 `life_events[-1]` 当"最近经历"；
-- `llm.py:379` 离线模板也取最后一条。
+- `render_stable_card` 取 `c.life_events[-5:]`（`model.py:129`）；
+- `llm.py:282` 取 `life_events[-1]` 当"最近经历"；
+- `llm.py:388` 离线模板也取最后一条。
 
 **列表顺序就是时间顺序**，这是一个没有写进类型系统的约定。`data.py` 目前严格按时间从早到晚排列，但没有任何检查。如果你 append 一条 `Y2-M1` 到末尾，"最近经历"就会变成一件更早的事。
 
@@ -333,7 +333,7 @@ class LifeEvent:
 
 ---
 
-### 4.8 第 69–75 行：`Relationship` 是"单向视角"
+### 4.8 第 72–78 行：`Relationship` 是"单向视角"
 
 ```python
 @dataclass
@@ -351,8 +351,8 @@ class Relationship:
 
 | 方向 | affinity | trust |
 | --- | ---: | ---: |
-| 陈海生 → 林小满（`data.py:60-61`） | 0.62 | 0.74 |
-| 林小满 → 陈海生（`data.py:169-170`） | 0.34 | 0.58 |
+| 陈海生 → 林小满（`data.py:62-63`） | 0.62 | 0.74 |
+| 林小满 → 陈海生（`data.py:171-172`） | 0.34 | 0.58 |
 
 老渔夫更信任鱼贩，鱼贩对他只是"熟人偏朋友"。这种不对称比"两人关系值"更真实，也让 `mutual_affinity` 有意义。
 
@@ -365,7 +365,7 @@ class Relationship:
 
 ---
 
-### 4.9 第 77–81 行：`CharacterState` 是"会变的部分"
+### 4.9 第 80–84 行：`CharacterState` 是"会变的部分"
 
 ```python
 @dataclass
@@ -386,7 +386,7 @@ class CharacterState:
 
 ---
 
-### 4.10 第 83–91 行：`Character` 把一切组合起来
+### 4.10 第 86–94 行：`Character` 把一切组合起来
 
 ```python
 @dataclass
@@ -405,10 +405,10 @@ class Character:
 | 使用方 | 用法 |
 | --- | --- |
 | `game/world.py:47` | `{character.id: character for character in load_characters()}` |
-| `game/world.py:59-60` | 遍历 `tilemap.npc_tiles`，用 id 取角色；取不到就 `KeyError` |
-| `game/art.py:290,296` | 用 id 查 `NPC_LOOKS`；查不到退回玩家配色 |
+| `game/world.py:60-61` | 遍历 `tilemap.npc_tiles`，用 id 取角色；取不到就 `KeyError` |
+| `game/art.py:292,298` | 用 id 查 `NPC_LOOKS`；查不到退回玩家配色 |
 | `data.py` 的 `target_id` / `participants` | 用 id 互相引用 |
-| `llm.py` | 用 `character.id` 参与离线台词的"变化因子"（`llm.py:392`） |
+| `llm.py` | 用 `character.id` 参与离线台词的"变化因子"（`llm.py:402`） |
 
 所以 **id 不是给人看的标签，而是外键**。改 id 等于改数据库主键：地图站位、美术配色、关系引用会同时失配。
 
@@ -416,7 +416,7 @@ class Character:
 
 ---
 
-### 4.11 第 94–105 行：三个小工具
+### 4.11 第 97–112 行：三个小工具
 
 ```python
 def find_relationship(character: Character, target_id: str) -> Relationship | None:
@@ -441,7 +441,7 @@ def to_dict(character: Character) -> dict:
 
 ---
 
-### 4.12 第 107–129 行：为什么要拆成两张卡
+### 4.12 第 114–137 行：为什么要拆成两张卡
 
 ```python
 def render_stable_card(c: Character) -> str:
@@ -463,7 +463,7 @@ def render_dynamic_state(c: Character) -> str:
 
 - 位置、心情、当前目标。
 
-`llm.py:271` 和 `llm.py:297-300` 把它们放进两条 system 消息：
+`llm.py:278` 和 `llm.py:306-309` 把它们放进两条 system 消息：
 
 ```python
 stable_card = render_stable_card(character)
@@ -553,7 +553,7 @@ messages = [
 | **读取字段** | `state.location / mood / current_goal` |
 | **副作用** | 无 |
 | **边界** | `current_goal` 为空 → "无"；`location` / `mood` 为空 → 输出空白，不报错 |
-| **边界** | 无末尾换行；调用方 `llm.py:279` 会把它放进列表再用 `"\n".join` 拼接 |
+| **边界** | 无末尾换行；调用方 `llm.py:286` 会把它放进列表再用 `"\n".join` 拼接 |
 
 ---
 
@@ -562,10 +562,10 @@ messages = [
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我被构造 | `data.py:15-24` | 四位居民用关键字参数逐字段构造 |
-| 我被使用 | `game/world.py:47,60` | `id -> Character` 字典；id 必须与 `tilemap.npc_tiles` 一致 |
-| 我被使用 | `llm.py:39-40,271,280` | 稳定卡 + 动态卡拼 prompt |
-| 我被读取 | `llm.py:275,379` | `life_events[-1]` 当作"最近经历" |
-| 我被读取 | `llm.py:349,376-383` | 离线模板读取 quirks / speech_style / mood / goal |
+| 我被使用 | `game/world.py:47,61` | `id -> Character` 字典；id 必须与 `tilemap.npc_tiles` 一致 |
+| 我被使用 | `llm.py:39-40,278,287` | 稳定卡 + 动态卡拼 prompt |
+| 我被读取 | `llm.py:282,388` | `life_events[-1]` 当作"最近经历" |
+| 我被读取 | `llm.py:358,385-392` | 离线模板读取 quirks / speech_style / mood / goal |
 | 我被使用 | `tests/test_dialogue.py:10,17` | `load_characters()[0]` 当作陈海生 |
 | 我不被使用 | `dialogue_engine.py` | 只保存对话事件，不序列化角色 |
 | 我不被使用 | `game/art.py` / `tilemap.py` | 只用字符串 id，不 import 本模块 |
@@ -600,7 +600,7 @@ messages = [
 
 ### 练习 1（简单）：给 `SpeechStyle` 加一个"口头禅"字段
 
-在 `model.py:43` 后面加：
+在 `model.py:46` 后面加：
 
 ```python
     catchphrase: str = ""             # 如 "潮水不等人"
@@ -663,7 +663,7 @@ def render_dynamic_state(c: Character) -> str:
 
 然后用 `build_messages` 生成两次 prompt，手动追加一条 `life_events`，观察第一条 system 消息是否保持不变。
 
-思考：`llm.py:281` 已经把"最近一条经历"放进动态部分了，这和稳定卡里的"最近五条"有重复。重构时应该决定"经历到底归哪边"，而不是两边都放。
+思考：`llm.py:288` 已经把"最近一条经历"放进动态部分了，这和稳定卡里的"最近五条"有重复。重构时应该决定"经历到底归哪边"，而不是两边都放。
 
 ---
 
@@ -701,7 +701,7 @@ def render_dynamic_state(c: Character) -> str:
 <details>
 <summary>答案</summary>
 
-`game/tilemap.py:184-189` 的 `npc_tiles` 仍然用旧 id，`game/world.py:60` 取角色时 `KeyError`，游戏启动失败；`game/art.py:63-108` 的 `NPC_LOOKS` 查不到，角色会退回玩家配色；`data.py` 里所有 `target_id` / `participants` 引用失配，关系和事件指向不存在的角色。旧导出 JSON 里的 id 也对不上。
+`game/tilemap.py:184-189` 的 `npc_tiles` 仍然用旧 id，`game/world.py:61` 取角色时 `KeyError`，游戏启动失败；`game/art.py:63-108` 的 `NPC_LOOKS` 查不到，角色会退回玩家配色；`data.py` 里所有 `target_id` / `participants` 引用失配，关系和事件指向不存在的角色。旧导出 JSON 里的 id 也对不上。
 
 </details>
 
