@@ -1,7 +1,7 @@
 """World：把地图、角色、摄像机、对话框和对话引擎组装成一个可运行场景。
 
 主循环只做三件事：
-    world.handle_event(event)   处理键盘/退出
+    world.handle_event(event)   处理键盘/文本输入/退出
     world.update(dt, keys)      推进动画、移动、网络结果
     world.draw(screen)          画地面 -> 按 y 排序画物件/角色 -> 画 UI
 
@@ -98,24 +98,33 @@ class World:
         if event.type == pygame.QUIT:
             return "quit"
 
-        if event.type != pygame.KEYDOWN:
-            return None
-
-        # 对话记录打开时，优先给记录层处理。
+        # 对话记录打开时，只把按键交给记录层（文本输入事件直接忽略）。
         if self.history.visible:
-            self.history.handle_key(event.key)
+            if event.type == pygame.KEYDOWN:
+                self.history.handle_key(event.key)
             return None
 
-        # 对话框打开时，数字键/ESC 交给它。
+        # 对话框打开时，所有事件都交给它：普通模式只认 KEYDOWN，
+        # 自由输入模式还会处理 TEXTINPUT / TEXTEDITING。
         if self.dialogue_box.visible:
-            action = self.dialogue_box.handle_key(event.key)
+            action = self.dialogue_box.handle_event(event)
             if action is None:
                 return None
-            kind, index = action
+            kind, payload = action
             if kind == "close":
                 self.dialogue_box.close()
-            elif kind == "choice" and 0 <= index < len(PLAYER_LINES):
-                self._start_reply(index)
+            elif (
+                kind == "choice"
+                and isinstance(payload, int)
+                and 0 <= payload < len(PLAYER_LINES)
+            ):
+                self._start_reply(PLAYER_LINES[payload])
+            elif kind == "say" and isinstance(payload, str):
+                # 固定选项和自由输入最终都落到同一个 _start_reply。
+                self._start_reply(payload)
+            return None
+
+        if event.type != pygame.KEYDOWN:
             return None
 
         # 正常游玩状态
@@ -137,13 +146,16 @@ class World:
         greeting = self.engine.greeting(character)
         self.dialogue_box.open(npc, greeting)
 
-    def _start_reply(self, option_index: int) -> None:
-        """玩家选了 1/2/3：开后台线程请求回复。"""
+    def _start_reply(self, player_text: str) -> None:
+        """玩家选了选项或提交自由输入：开后台线程请求回复。"""
         if self._pending or self.dialogue_box.state is None:
             return
 
+        player_text = player_text.strip()
+        if not player_text:
+            return
+
         npc = self.dialogue_box.state.npc
-        player_text = PLAYER_LINES[option_index]
         self.dialogue_box.set_pending(player_text)
         self._pending = True
         self._pending_npc_id = npc.character_id

@@ -91,7 +91,7 @@
 
 | # | 文件 | 行数 | 难度 | 一句话 | 讲解 |
 | --- | --- | ---: | --- | --- | --- |
-| 01 | `main.py` | 146 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
+| 01 | `main.py` | 149 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
 | 02 | `settings.py` | 161 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、成本 | [02-settings.md](02-settings.md) |
 | 03 | `characters/model.py` | 137 | ★★☆☆☆ | 角色的数据结构（dataclass） | [03-characters-model.md](03-characters-model.md) |
 | 04 | `data.py` | 429 | ★☆☆☆☆ | 四位居民的人设内容 | [04-data.md](04-data.md) |
@@ -101,15 +101,19 @@
 | 08 | `game/tilemap.py` | 688 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
 | 09 | `game/camera.py` | 79 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
 | 10 | `game/sprites.py` | 245 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
-| 11 | `game/ui.py` | 532 | ★★★☆☆ | HUD、对话框、打字机、历史记录 | [11-game-ui.md](11-game-ui.md) |
-| 12 | `game/world.py` | 406 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
-| 13 | `game/platform_input.py` | 165 | ★★★☆☆ | 处理中文输入法"吃键" | [13-game-platform_input.md](13-game-platform_input.md) |
+| 11 | `game/ui.py` | 771 | ★★★☆☆ | HUD、对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
+| 12 | `game/world.py` | 418 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
+| 13 | `game/platform_input.py` | 168 | ★★★☆☆ | 处理中文输入法"吃键"，并按需开关输入法 | [13-game-platform_input.md](13-game-platform_input.md) |
 | 14 | `tests/test_map.py` | 73 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
 | 15 | `tests/test_dialogue.py` | 106 | ★★☆☆☆ | 对话保险丝：不花冤枉钱 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
-| 16 | `tests/test_input.py` | 67 | ★★☆☆☆ | 输入法开关状态机 | [16-tests-test_input.md](16-tests-test_input.md) |
+| 16 | `tests/test_input.py` | 208 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框测试 | [16-tests-test_input.md](16-tests-test_input.md) |
 | 17 | `characters/__init__.py`<br>`game/__init__.py` | 各 1 | ★☆☆☆☆ | 为什么这里只有一行 | [17-package-init.md](17-package-init.md) |
 
 > 行数以写作时的 `main` 分支为准。代码改动后行号可能偏移，但章节标题和函数名不变，仍然能对上。
+>
+> **后续更新**：新增了"自由输入框"（对话中按 `T` / `Enter` 打字聊天）。`main.py`、`game/ui.py`、
+> `game/world.py`、`game/platform_input.py`、`tests/test_input.py` 的行数和功能有变化；
+> 本表已更新为最新行数，这五篇里具体到行号的旧引用请以当前源码和函数名为准。
 
 ---
 
@@ -126,7 +130,7 @@ cd C:\Users\qqh\PygameFishmanTown
 
 - 一个 960×640 的窗口，标题是"渔夫小镇 · Pygame 本地版"；
 - 控制台打印当前对话后端（没有 Key 时是"离线模板"）；
-- 按 `WASD` 能走，按 `E` 能和居民说话，按 `F3` 会多出一层红/黄/绿线框。
+- 按 `WASD` 能走，按 `E` 能和居民说话（`1/2/3` 选话题，`T` / `Enter` 打自由输入），按 `F3` 会多出一层红/黄/绿线框。
 
 这层线框就是后面 08、10 两篇的主角：**红的不能走，黄的是 NPC 的脚，绿的是你的脚。**
 

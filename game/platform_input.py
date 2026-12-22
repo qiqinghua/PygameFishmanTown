@@ -20,23 +20,26 @@ Windows 的中文输入法会附着在游戏窗口上。玩家一按字母键，
 2. Windows 上再用 `ImmAssociateContext(hwnd, NULL)` 把输入法从窗口上摘下来，
    这是 Win32 游戏常见的做法，只影响本窗口，不影响其他程序。
 
-以后要加中文输入框怎么办？
+自由输入框怎么开关输入法？
 --------------------------
-当前游戏只用数字键 1/2/3 选话题，不需要打字，所以直接关掉输入法最省事。
-如果以后真的要做"输入一句话问 NPC"，就在打开输入框时调用 `enable_ime()`，
-关闭输入框时调用 `disable_ime()`：
+平时用数字键 1/2/3 选话题，不需要打字，直接关掉输入法最省事。
+玩家在对话框里按 T / Enter 打开自由输入框时（`game/ui.py` 的
+`DialogueBox.open_input()`）：
 
+    place_ime_window(input_rect)   # 先定位候选框，再开始文本输入
     enable_ime()
-    place_ime_window(input_rect)   # 让候选框出现在输入框附近
 
-    # 事件循环里
+    # 事件循环里（World -> DialogueBox.handle_event）
     if event.type == pygame.TEXTINPUT:
         buffer += event.text
     elif event.type == pygame.TEXTEDITING:
         composition = event.text     # 正在拼写的拼音
 
-    # 关闭输入框
+    # 发送 / 取消 / 关闭对话框
     disable_ime()
+
+注意：`main.py` 必须在 pygame 初始化（创建 SDL 窗口）前设置
+`SDL_IME_SHOW_UI=1`，否则 Windows 输入法候选框会被隐藏。
 
 这样"玩游戏时不被输入法吃键"和"需要时能打中文"可以同时成立。
 """

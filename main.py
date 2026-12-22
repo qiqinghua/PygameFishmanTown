@@ -14,6 +14,7 @@
     E / 空格        和身边的居民交谈
     1 / 2 / 3       选择对话话题
     4 / Esc         结束对话
+    T / Enter       在对话中打开自由输入（Enter 发送，Esc 取消，Backspace 删除）
     H               查看对话记录
     F3              显示碰撞盒/坐标调试层
     Esc             退出游戏
@@ -33,8 +34,10 @@ import sys
 # 注意环境变量的值都是字符串："0" 也是非空字符串，所以同样会静音，并不代表关闭隐藏。
 # 想看到欢迎语，请在启动 Python 前删除这个变量，或把它设为空字符串。
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-# 不显示输入法的候选框。必须在 pygame 初始化之前设置。
-os.environ.setdefault("SDL_IME_SHOW_UI", "0")
+# 允许显示系统原生输入法候选框。必须在 SDL 创建窗口（pygame 初始化）之前设置。
+# 平时输入法被 prepare_input() 从窗口摘掉，不会弹出；只有对话框打开自由输入框时，
+# enable_ime() 才把输入法挂回来，候选框此时才会出现。
+os.environ.setdefault("SDL_IME_SHOW_UI", "1")
 
 
 def parse_args() -> argparse.Namespace:
@@ -109,7 +112,7 @@ def main() -> int:
         print("输入法：已从游戏窗口分离（Windows）")
     elif sys.platform == "win32":
         print("输入法：未能自动分离；按键无反应时请按 Shift 切到英文输入")
-    print("WASD/方向键移动，E/空格交谈，H 看记录，F3 调试，Esc 退出")
+    print("WASD/方向键移动，E/空格交谈，T/Enter 自由输入，H 看记录，F3 调试，Esc 退出")
     print("=" * 56)
 
     running = True

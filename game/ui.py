@@ -21,6 +21,7 @@ from datetime import datetime
 
 import pygame
 
+from game import platform_input
 from game.sprites import NPC
 from settings import (
     COLOR_UI_ACCENT,
@@ -42,6 +43,9 @@ DIALOGUE_OPTIONS = (
     ("3", "这小镇有什么新鲜事吗？"),
     ("4", "我先走了，回见。"),
 )
+
+# 自由输入框最多容纳的字符数。限制长度既方便排版，也避免一次提交过多 token。
+MAX_INPUT_CHARS = 80
 
 
 def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
@@ -119,6 +123,11 @@ class DialogueState:
     via_api: bool = False
     elapsed: float = 0.0
     visible_chars: int = 0
+    # 自由输入状态：input_active 为 True 时，TEXTINPUT/TEXTEDITING 事件会写进这里。
+    input_active: bool = False
+    input_text: str = ""
+    # 输入法还没上屏的拼音（TEXTEDITING），只用于显示，不会发送。
+    composition: str = ""
 
     @property
     def typing(self) -> bool:
@@ -131,6 +140,7 @@ class DialogueBox:
     交互流程：
         走近 NPC -> 按 E -> open() 显示本地招呼
         按 1/2/3 -> 外部调用引擎 -> set_pending() -> set_reply()
+        按 T / Enter -> open_input() 打开输入框，打字自由聊天
         按 4 或 Esc -> 关闭
     """
 
@@ -144,7 +154,20 @@ class DialogueBox:
     # 状态切换
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def panel_rect() -> pygame.Rect:
+        """对话框在屏幕上的矩形。比旧版高 34px，给自由输入多留一行。"""
+        return pygame.Rect(30, SCREEN_HEIGHT - 360, SCREEN_WIDTH - 60, 334)
+
+    @classmethod
+    def input_rect(cls) -> pygame.Rect:
+        """输入文字所在区域（屏幕坐标），同时用来定位输入法候选框。"""
+        panel = cls.panel_rect()
+        return pygame.Rect(panel.x + 34, panel.bottom - 106, panel.width - 68, 28)
+
     def open(self, npc: NPC, greeting: str) -> None:
+        # 万一上一个对话框还停在输入状态，先确保输入法被关掉。
+        self._end_input()
         self.visible = True
         # 招呼语直接显示完，不搞打字机：玩家刚走过来，应该马上能选话题。
         self.state = DialogueState(
@@ -155,12 +178,37 @@ class DialogueBox:
         )
 
     def close(self) -> None:
+        self._end_input()
         self.visible = False
         self.state = None
+
+    def open_input(self) -> None:
+        """进入自由输入模式：放回输入法，并把候选框定位到输入框附近。"""
+        if self.state is None or self.state.pending or self.state.typing:
+            return
+        self.state.input_active = True
+        self.state.input_text = ""
+        self.state.composition = ""
+        # SDL 文档建议先设置文本输入矩形，再开始文本输入；之后再补一次，
+        # 兼容“开始输入后才接受位置”的平台。
+        platform_input.place_ime_window(self.input_rect())
+        platform_input.enable_ime()
+        platform_input.place_ime_window(self.input_rect())
+
+    def _end_input(self) -> None:
+        """退出自由输入模式，清空草稿，并把输入法从窗口上摘掉。"""
+        if self.state is None:
+            return
+        if self.state.input_active:
+            platform_input.disable_ime()
+        self.state.input_active = False
+        self.state.input_text = ""
+        self.state.composition = ""
 
     def set_pending(self, player_text: str) -> None:
         if self.state is None:
             return
+        self._end_input()
         self.state.player_echo = player_text
         self.state.text = ""
         self.state.pending = True
@@ -192,10 +240,33 @@ class DialogueBox:
             int(self.state.elapsed * self.CHARS_PER_SECOND),
         )
 
-    def handle_key(self, key: int) -> tuple[str, int] | None:
-        """返回 ("choice", 序号) 或 ("close", 0)。没有动作时返回 None。"""
+    def handle_event(
+        self,
+        event: pygame.event.Event,
+    ) -> tuple[str, int | str] | None:
+        """处理一个 pygame 事件。
+
+        普通模式只关心 KEYDOWN；自由输入模式还接收 TEXTINPUT（已上屏文字）
+        和 TEXTEDITING（输入法正在拼写的拼音）。
+        """
         if self.state is None:
             return None
+        if event.type == pygame.KEYDOWN:
+            return self.handle_key(event.key)
+        if not self.state.input_active:
+            return None
+        if event.type == pygame.TEXTINPUT:
+            self._append_text(event.text)
+        elif event.type == pygame.TEXTEDITING:
+            self._set_composition(event.text)
+        return None
+
+    def handle_key(self, key: int) -> tuple[str, int | str] | None:
+        """返回 ("choice", 序号)、("say", 文本) 或 ("close", 0)；无动作返回 None。"""
+        if self.state is None:
+            return None
+        if self.state.input_active:
+            return self._handle_input_key(key)
 
         # 等待网络时不允许选项，但允许 Esc 关闭（线程会在后台结束）。
         if self.state.pending:
@@ -203,9 +274,15 @@ class DialogueBox:
                 return ("close", 0)
             return None
 
-        # 打字过程中按数字：先把整句显示完，避免玩家没看清就选。
+        # 打字过程中按选项键或输入键：先把整句显示完，避免玩家没看清就操作。
         if self.state.typing and key in (
-            pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4
+            pygame.K_1,
+            pygame.K_2,
+            pygame.K_3,
+            pygame.K_4,
+            pygame.K_t,
+            pygame.K_RETURN,
+            pygame.K_KP_ENTER,
         ):
             self.state.visible_chars = len(self.state.text)
             return None
@@ -213,11 +290,73 @@ class DialogueBox:
         if key == pygame.K_ESCAPE:
             return ("close", 0)
 
+        if key in (pygame.K_t, pygame.K_RETURN, pygame.K_KP_ENTER):
+            self.open_input()
+            return None
+
         if key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
             index = key - pygame.K_1
             if index == 3:
                 return ("close", 0)
             return ("choice", index)
+        return None
+
+    # ------------------------------------------------------------------
+    # 自由输入：TEXTINPUT / TEXTEDITING 与编辑键
+    # ------------------------------------------------------------------
+
+    def _append_text(self, text: str) -> None:
+        """把已上屏的文字追加到草稿；过滤控制字符并限制长度。"""
+        if self.state is None or not self.state.input_active:
+            return
+        # 一旦有文字上屏，说明本轮拼音输入结束，清掉拼写提示。
+        self.state.composition = ""
+        for char in text:
+            if not char.isprintable() or char in "\r\n\t":
+                continue
+            if len(self.state.input_text) >= MAX_INPUT_CHARS:
+                break
+            self.state.input_text += char
+
+    def _set_composition(self, text: str) -> None:
+        """记录输入法正在拼写的内容（如 "ni"），只用于界面提示。"""
+        if self.state is None or not self.state.input_active:
+            return
+        self.state.composition = "".join(
+            char
+            for char in text
+            if char.isprintable() and char not in "\r\n\t"
+        )
+
+    def _handle_input_key(self, key: int) -> tuple[str, int | str] | None:
+        """输入框打开时的按键：只处理 Esc / Enter / Backspace。"""
+        state = self.state
+        if state is None:
+            return None
+
+        if key == pygame.K_ESCAPE:
+            if state.composition:
+                # 正在拼写时先取消拼音，再按一次才退出输入框。
+                state.composition = ""
+            else:
+                self._end_input()
+            return None
+
+        if key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            if state.composition:
+                # 输入法可能用 Enter 上屏；先交给输入法，不发送半成品。
+                return None
+            text = state.input_text.strip()
+            if not text:
+                return None
+            self._end_input()
+            return ("say", text)
+
+        if key == pygame.K_BACKSPACE:
+            if state.composition:
+                # 拼写中的 Backspace 应该由输入法处理，不能删已经上屏的文字。
+                return None
+            state.input_text = state.input_text[:-1]
         return None
 
     # ------------------------------------------------------------------
@@ -229,7 +368,7 @@ class DialogueBox:
             return
 
         state = self.state
-        panel_rect = pygame.Rect(30, SCREEN_HEIGHT - 326, SCREEN_WIDTH - 60, 300)
+        panel_rect = self.panel_rect()
         draw_panel(target, panel_rect)
 
         # ---- 头像 ----
@@ -294,15 +433,17 @@ class DialogueBox:
                 target.blit(body_font.render(line, True, COLOR_UI_TEXT), (body_left, body_top))
                 body_top += 23
 
-        # ---- 选项 ----
+        # ---- 选项 / 自由输入 ----
         option_font = load_font(16)
-        option_top = panel_rect.bottom - 82
+        option_top = panel_rect.bottom - 112
         if state.pending:
             hint = small_font.render("等对方说完，或按 Esc 先离开。", True, COLOR_UI_MUTED)
             target.blit(hint, (panel_rect.x + 22, option_top))
         elif state.typing:
-            hint = small_font.render("按数字键跳过打字，按 Esc 离开。", True, COLOR_UI_MUTED)
+            hint = small_font.render("按数字键或 T 跳过打字，按 Esc 离开。", True, COLOR_UI_MUTED)
             target.blit(hint, (panel_rect.x + 22, option_top))
+        elif state.input_active:
+            self._draw_input_box(target, panel_rect, state)
         else:
             # 两列布局：1/2 在左，3/4 在右。
             for index, (key_label, text) in enumerate(DIALOGUE_OPTIONS):
@@ -315,6 +456,18 @@ class DialogueBox:
                     option_font.render(text, True, COLOR_UI_TEXT),
                     (x + 32, y + 2),
                 )
+            # 第三行：自由输入入口。
+            free_x = panel_rect.x + 22
+            free_y = option_top + 62
+            draw_keycap(target, free_x, free_y, "T", active=True)
+            target.blit(
+                option_font.render(
+                    "自由输入文字，想聊什么都可以（Enter 也可以）",
+                    True,
+                    COLOR_UI_TEXT,
+                ),
+                (free_x + 32, free_y + 2),
+            )
 
         # 底部小字：显示 API 降级原因，方便学习和排查。
         if state.reason and not state.pending:
@@ -333,6 +486,92 @@ class DialogueBox:
                 small_font.render(text, True, color),
                 (panel_rect.right - 330, panel_rect.y + 46),
             )
+
+    def _draw_input_box(
+        self,
+        target: pygame.Surface,
+        panel_rect: pygame.Rect,
+        state: DialogueState,
+    ) -> None:
+        """画自由输入框：已上屏文字、输入法拼写提示、闪烁光标和操作提示。"""
+        box = pygame.Rect(
+            panel_rect.x + 22,
+            panel_rect.bottom - 116,
+            panel_rect.width - 44,
+            104,
+        )
+        draw_panel(
+            target,
+            box,
+            color=COLOR_UI_PANEL_LIGHT,
+            alpha=252,
+            border=COLOR_UI_ACCENT,
+            radius=6,
+        )
+
+        text_font = load_font(18)
+        hint_font = load_font(14)
+        text_left = box.x + 12
+        text_width = box.width - 24
+        text_top = box.y + 10
+
+        committed = state.input_text
+        composition = state.composition
+        combined = committed + composition
+
+        if not combined:
+            placeholder = text_font.render("输入想说的话…", True, COLOR_UI_MUTED)
+            target.blit(placeholder, (text_left, text_top))
+            caret_x, caret_y = text_left, text_top + 2
+        else:
+            all_lines = wrap_text(text_font, combined, text_width)
+            # 最多显示最后两行：80 个汉字约两行，光标永远在最后一行末尾。
+            start_line = max(0, len(all_lines) - 2)
+            lines = all_lines[start_line:]
+            char_offset = sum(len(line) for line in all_lines[:start_line])
+            committed_len = len(committed)
+
+            y = text_top
+            last_x = text_left
+            for line in lines:
+                line_end = char_offset + len(line)
+                if composition and line_end > committed_len:
+                    # 只有还没上屏的拼音部分用强调色，和已确认文字区分开。
+                    cut = max(0, committed_len - char_offset)
+                    prefix, suffix = line[:cut], line[cut:]
+                    if prefix:
+                        target.blit(
+                            text_font.render(prefix, True, COLOR_UI_TEXT),
+                            (text_left, y),
+                        )
+                    if suffix:
+                        suffix_x = text_left + (text_font.size(prefix)[0] if prefix else 0)
+                        target.blit(
+                            text_font.render(suffix, True, COLOR_UI_ACCENT),
+                            (suffix_x, y),
+                        )
+                else:
+                    target.blit(
+                        text_font.render(line, True, COLOR_UI_TEXT),
+                        (text_left, y),
+                    )
+                last_x = text_left + text_font.size(line)[0]
+                char_offset = line_end
+                y += 23
+            caret_x, caret_y = last_x + 2, y - 23 + 2
+
+        # 光标每 500 毫秒闪一次，让人一眼看出现在能打字。
+        if (pygame.time.get_ticks() // 500) % 2 == 0:
+            pygame.draw.rect(target, COLOR_UI_ACCENT, (caret_x, caret_y, 2, 20))
+
+        hint = (
+            f"Enter 发送 · Esc 取消 · Backspace 删除 · "
+            f"{len(committed)}/{MAX_INPUT_CHARS}"
+        )
+        target.blit(
+            hint_font.render(hint, True, COLOR_UI_MUTED),
+            (text_left, box.bottom - 24),
+        )
 
 
 class HUD:

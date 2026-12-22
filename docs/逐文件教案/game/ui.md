@@ -10,9 +10,9 @@
 
 ## 状态机
 
-`DialogueState` 保存 NPC、文本、玩家回显、是否 pending、原因、是否 API、已过时间和可见字符数；`typing` 比较可见长度与文本长度。`DialogueBox.open` 立即显示完整招呼；`set_pending` 清空文本并等待；`set_reply` 设置回复并从零开始打字；`update(dt)` 以 40 字符/秒推进。`handle_key(key)` 返回 `("choice", 零基索引)`、`("close",0)` 或 `None`：等待时 Esc 可退出；打字中按数字先显示全文；完成后 1～3 选择、4/Esc 关闭。
+`DialogueState` 保存 NPC、文本、玩家回显、是否 pending、原因、是否 API、已过时间和可见字符数，以及自由输入状态 `input_active` / `input_text` / `composition`；`typing` 比较可见长度与文本长度。`DialogueBox.open` 立即显示完整招呼；`set_pending` 清空文本并等待；`set_reply` 设置回复并从零开始打字；`update(dt)` 以 40 字符/秒推进。`handle_event(event)` 把事件翻成动作：`handle_key(key)` 返回 `("choice", 零基索引)`、`("close",0)` 或 `None`：等待时 Esc 可退出；打字中按数字先显示全文；完成后 1～3 选择、4/Esc 关闭。按 `T` / `Enter` 调用 `open_input()` 打开输入框（`enable_ime`），`TEXTINPUT` 追加文字、`TEXTEDITING` 记录拼写提示，`Enter` 发送返回 `("say", text)`，`Esc` 先取消拼写再退出输入框，并调用 `disable_ime()`。输入最多 `MAX_INPUT_CHARS=80` 字。
 
-`draw` 绘制头像、文字、来源徽章和选项；`subsurface` 从角色帧取头像，`transform.scale` 放大。`HUD.draw` 展示地点、后端和操作提示；`HistoryOverlay` 用 offset 和 `PAGE_SIZE=5` 从事件末尾切片，显示最近记录。`_format_time` 把 ISO 字符串格式化成时分，`_reason_label` 转换状态码。
+`draw` 绘制头像、文字、来源徽章和选项（第三行是 `T` 自由输入入口）；输入框激活时改画 `_draw_input_box`：已上屏文字用正文色、输入法拼接中的拼音用强调色、末尾闪烁光标，并显示 `Enter 发送 · Esc 取消 · Backspace 删除 · 字数/80`。`subsurface` 从角色帧取头像，`transform.scale` 放大。`HUD.draw` 展示地点、后端和操作提示；`HistoryOverlay` 用 offset 和 `PAGE_SIZE=5` 从事件末尾切片，显示最近记录。`_format_time` 把 ISO 字符串格式化成时分，`_reason_label` 转换状态码。
 
 ## 实验与检查
 
