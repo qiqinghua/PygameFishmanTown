@@ -79,7 +79,7 @@ screen_x = col * TILE        # TILE 在 settings.py 里定义
 像素 y = 行号 * TILE
 ```
 
-比如 NPC 站位 `(8, 28)` 在 32 像素格子下就是世界坐标 `(256, 896)`。`game/world.py:67-68` 正是这么算的：
+比如 NPC 站位 `(8, 28)` 在 32 像素格子下就是世界坐标 `(256, 896)`。`game/world.py:68-69` 正是这么算的：
 
 ```python
 col * TILE + TILE / 2,
@@ -160,7 +160,7 @@ pygame 的颜色通常是 `(R, G, B)` 三个 0–255 的整数。第四个值 `A
 
 第 17 行的 `from __future__ import annotations` 让类型注解延迟求值。对本文件最直接的好处是：`_FONT_CACHE` 的类型写成 `dict[tuple[int, bool], pygame.font.Font]` 也不会在导入时去碰 `pygame.font.Font` 这个类对象。
 
-第 21 行 `import pygame` 放在这里没问题，因为 `main.py` 是在设置完 SDL 环境变量**之后**才 import `settings` 的（`main.py:31-37` 在前，`main.py:80` 在后）。但如果你写一个测试，在 `pygame.init()` 之前 import `settings`，只要不调用 `load_font` 就不会报错。
+第 21 行 `import pygame` 放在这里没问题，因为 `main.py` 是在设置完 SDL 环境变量**之后**才 import `settings` 的（`main.py:32-40` 在前，`main.py:83` 在后）。但如果你写一个测试，在 `pygame.init()` 之前 import `settings`，只要不调用 `load_font` 就不会报错。
 
 ---
 
@@ -176,9 +176,9 @@ TILE = 32
 | 用途 | 换算 |
 | --- | --- |
 | 地图总像素 | `MAP_COLS * TILE` = 44×32 = 1408 |
-| NPC 站位 | `col * TILE + TILE / 2`（`game/world.py:67`） |
+| NPC 站位 | `col * TILE + TILE / 2`（`game/world.py:68`） |
 | 建筑碰撞盒 | 建筑用格子定义，`ensure_surface()` 时乘 `TILE` |
-| 镜头边界 | `Camera(MAP_COLS * TILE, MAP_ROWS * TILE)`（`game/world.py:73`） |
+| 镜头边界 | `Camera(MAP_COLS * TILE, MAP_ROWS * TILE)`（`game/world.py:74`） |
 
 **但角色贴图不是按 `TILE` 缩放的。** `game/art.py:309` 固定把小人放大到 `32×48`，树固定 `64×80`。所以当前的美术比例是"角色 1 格宽、1.5 格高"。
 
@@ -231,7 +231,7 @@ PLAYER_SPEED = 165.0
 step_x = dx * self.speed * dt      # game/sprites.py:187
 ```
 
-`dt` 是这一帧的秒数（`main.py:119`），所以 165 的单位是**像素/秒**，不是"像素/帧"。
+`dt` 是这一帧的秒数（`main.py:122`），所以 165 的单位是**像素/秒**，不是"像素/帧"。
 
 具体手感：`165 / 32 ≈ 5.16` 格/秒。横穿整张地图 1408 像素约 8.5 秒；从桥南出生点 `(19,18)` 到阿木 `(9,13)` 的直线距离约 358 像素，不到 3 秒，绕路会久一点。
 
@@ -267,7 +267,7 @@ feet = pygame.Rect(
 
 1. **上半身可以叠在建筑/树后面。** 你走到树后面时，头被树冠挡住是正常的；如果整个 32×48 都碰撞，你根本走不到树后面。
 2. **俯视角游戏的"占地"本来就在脚下。** 玩家感知的是"我站在这块地上"，不是"我的头有没有碰到墙"。
-3. **绘制排序也按脚底 `base_y` 排**（`game/world.py:260`），碰撞盒和排序基准一致，看起来才不别扭。
+3. **绘制排序也按脚底 `base_y` 排**（`game/world.py:273`），碰撞盒和排序基准一致，看起来才不别扭。
 
 > **如果把脚底盒改成 32×48 会怎样？**
 > 角色会变得"很胖"，过道要更宽，贴着建筑走会被卡住；树后面也进不去。游戏不会崩，但地图的通行感受会明显变差。
@@ -275,7 +275,7 @@ feet = pygame.Rect(
 > **如果删掉 `+ 2` 会怎样？**
 > 碰撞盒整体上移 2 像素，脚底实际能踩进障碍物 2 像素。肉眼几乎看不出来，但贴着建筑走时会有轻微"陷进去"的感觉。
 
-`INTERACT_DISTANCE = 54` 是**两个角色中心点的距离**（`game/world.py:187`、`228-230`），不是脚底盒的距离。54 像素约 1.7 格。
+`INTERACT_DISTANCE = 54` 是**两个角色中心点的距离**（`game/world.py:200`、`243-244`），不是脚底盒的距离。54 像素约 1.7 格。
 
 > **调大到 120 会怎样？**
 > 隔着一条河、隔着一堵墙也能触发对话，因为这里只算直线距离，没有做视线检测。
@@ -351,7 +351,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 
 **缓存键为什么包含 `bold`？** 因为粗体是 Font 对象的一个状态（`set_bold`），同一个字号如果先取常规再取粗体，不能共用同一个对象。键写成 `(size, bold)` 才能保证"14 号常规"和"14 号粗体"是两个条目。
 
-为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:342-345`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
+为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:583-586`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
 
 ```python
     for path in _FONT_CANDIDATES:
@@ -382,7 +382,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 `SysFont` 让 pygame 去系统字体库里按名字找，逗号分隔表示"依次尝试"。它至少保证不会因为路径写死而崩，但在 Linux 上如果系统没装这些字体，仍可能退回默认字体，中文继续显示方块。
 
 > **常见错误 1：在 `pygame.init()` 之前调用 `load_font`。**
-> 会直接报 `pygame.error: font not initialized`。本项目的调用时机都在 `World()` 构造里（`main.py:93`，在 `pygame.init()` 之后），所以没问题；你自己写测试时要先 `pygame.init()`。
+> 会直接报 `pygame.error: font not initialized`。本项目的调用时机都在 `World()` 构造里（`main.py:96`，在 `pygame.init()` 之后），所以没问题；你自己写测试时要先 `pygame.init()`。
 >
 > **常见错误 2：每次绘制都 `pygame.font.Font(path, size)`。**
 > 功能正确，但字号缓存全丢，帧率会肉眼可见地掉，尤其是在对话打字机效果下（每帧都在 render 新文字）。
@@ -503,10 +503,12 @@ return True, "api"
 
 | 调用方 | 字号/粗体 | 用途 |
 | --- | --- | --- |
-| `game/world.py:88-89` | 14 粗 / 13 | NPC 名字、提示 |
-| `game/ui.py:342-345` | 26 / 14 / 16 / 15 | 对话框、HUD |
+| `game/world.py:89-90` | 14 粗 / 13 | NPC 名字、提示 |
+| `game/ui.py:583-586` | 26 / 14 / 16 / 15 | HUD（左上镇名/地点、右上后端状态、底部提示） |
 | `game/art.py:406,590` | 12 / 11 | 招牌、小标签 |
-| `game/world.py:307,388` | 14 粗 / 14 | 名字标签、历史面板 |
+| `game/world.py:320,401` | 14 粗 / 14 | 交互感叹号、F3 调试文字 |
+| `game/ui.py:669-671` | 24 粗 / 14 / 17 | 历史面板 |
+| `game/ui.py:386-387,410,439,514-515` | 24 粗 / 15 / 18 / 16 / 18 / 14 | 对话框、自由输入框（按需 `load_font`） |
 
 **为什么返回 Font 而不是返回渲染好的 Surface？** 因为文字内容每帧都在变（打字机效果），Font 负责"字形"，`render` 负责"这一句话"，两者生命周期不同。
 
@@ -516,11 +518,11 @@ return True, "api"
 
 | 方向 | 文件 | 用到的名字 | 约定 |
 | --- | --- | --- | --- |
-| 我被调用 | `main.py:80` | `FPS / SCREEN_*` | 决定窗口大小与主循环节拍 |
+| 我被调用 | `main.py:83` | `FPS / SCREEN_*` | 决定窗口大小与主循环节拍 |
 | 我被调用 | `game/world.py:26-34` | `INTERACT_DISTANCE / MAP_* / SCREEN_* / TILE / load_font` | 组装场景 |
 | 我被调用 | `game/tilemap.py:38-56` | `COLOR_* / MAP_* / TILE` | 地形与建筑 |
 | 我被调用 | `game/art.py:30-42` | 地形颜色 / `COLOR_SHADOW` / `load_font` | 像素画 |
-| 我被调用 | `game/ui.py:25-35` | UI 颜色 / `SCREEN_*` / `load_font` | 面板与文字 |
+| 我被调用 | `game/ui.py:28-38` | UI 颜色 / `SCREEN_*` / `load_font` | 面板与文字 |
 | 我被调用 | `game/sprites.py:29-33` | `PLAYER_SPEED / PLAYER_FEET_*` | 移动与碰撞 |
 | 我被调用 | `game/camera.py:17` | `SCREEN_*` | 镜头钳制 |
 | 我被调用 | `dialogue_engine.py:52-56` | `API_STATE_FILE / DIALOGUE_LOG / HISTORY_LIMIT` | 日志与历史 |
@@ -604,7 +606,7 @@ TILE = 24
 COLOR_NIGHT_HINT = (120, 140, 190)
 ```
 
-第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:402-417`，当前用 `COLOR_UI_TEXT`：
+第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:643-658`，当前用 `COLOR_UI_TEXT`：
 
 ```python
         # 靠近 NPC 时的交互提示

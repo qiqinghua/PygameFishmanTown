@@ -517,7 +517,7 @@ def load_characters() -> list[Character]:
     ]
 ```
 
-这一步只是"让数据存在"。此时运行游戏，**新角色不会出现在地图上**，因为场景是按 `tilemap.npc_tiles` 创建的（`game/world.py:60`）。
+这一步只是"让数据存在"。此时运行游戏，**新角色不会出现在地图上**，因为场景是按 `tilemap.npc_tiles` 创建的（`game/world.py:61`）。
 
 #### 第三步：到 `game/tilemap.py` 安排建筑和站位
 
@@ -644,7 +644,7 @@ Building(
 | **返回** | 长度为 4 的列表，顺序固定：陈、林、阿木、苏 |
 | **副作用** | 无；每次调用都新建所有对象 |
 | **边界** | 返回的是普通 list，调用方可以随意排序/修改，不会影响下一次调用 |
-| **调用方** | `game/world.py:47`、`tests/test_dialogue.py:17` |
+| **调用方** | `game/world.py:48`、`tests/test_dialogue.py:17` |
 | **顺序约定** | `tests/test_dialogue.py:18` 用 `characters[0]` 当陈海生；调整顺序时要注意这个隐含假设 |
 
 ---
@@ -666,11 +666,11 @@ for character_id, (col, row) in self.town_map.npc_tiles.items():
     )
 ```
 
-（`world.py:47,60-70`）
+（`world.py:48,60-70`）
 
 两个方向的不对称：
 
-- **`npc_tiles` 里有、`data` 里没有** → `world.py:61` 直接 `KeyError`，游戏起不来。
+- **`npc_tiles` 里有、`data` 里没有** → `world.py:62` 直接 `KeyError`，游戏起不来。
 - **`data` 里有、`npc_tiles` 里没有** → 角色被静默忽略，游戏正常，只是地图上永远见不到这个人。
 
 第二种更危险，因为没有报错。`tests/test_map.py` 只遍历 `npc_tiles`（`test_map.py:34`），不会发现"多出来的角色没有站位"。你只能靠自己比对 id 集合。
@@ -813,7 +813,7 @@ python -c "from data import load_characters; from llm import offline_reply; prin
 
 然后故意做两个破坏实验：
 
-- 把 `npc_tiles` 的键改成 `"zhou"`，观察启动时 `world.py:61` 的 `KeyError`；
+- 把 `npc_tiles` 的键改成 `"zhou"`，观察启动时 `world.py:62` 的 `KeyError`；
 - 把 `data.py` 里周屿的 id 改成 `"zhou"` 但地图不改，观察"多出来的角色静默消失"。
 
 这两个实验分别对应"报错"和"不报错但坏掉"，后者更值得记住。
@@ -897,7 +897,7 @@ if __name__ == "__main__":
 <summary>答案</summary>
 
 只加 data：游戏正常运行，但地图上没有这个 NPC，因为场景是按 `npc_tiles` 创建的，属于静默失败。
-只加 tilemap：`world.py:61` 用 id 取角色时 `KeyError`，游戏启动失败。`tests/test_map.py` 还会因为找不到建筑或不可达而失败。
+只加 tilemap：`world.py:62` 用 id 取角色时 `KeyError`，游戏启动失败。`tests/test_map.py` 还会因为找不到建筑或不可达而失败。
 
 </details>
 

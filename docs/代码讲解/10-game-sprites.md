@@ -33,7 +33,7 @@ data.py / tilemap.py                 game/art.py
         │                                   │
         ▼                                   ▼
 World.__init__  ──────────────►  Player(x, y) / NPC(...)
-  world.py:53-71                        │  self.frames = {方向: [3 帧]}
+  world.py:54-72                        │  self.frames = {方向: [3 帧]}
                                         │
 World.update(dt, keys)                  │
   ├─ player.update(dt, keys, map, npcs) ─┤ 读键盘、归一化、轴分离碰撞
@@ -42,7 +42,7 @@ World.update(dt, keys)                  │
   └─ npc.update(dt, player, near) ───────┘ 转头 / 复位
                                         │
 World.draw(screen)                      │
-  ├─ drawables.sort(key=base_y)  world.py:260
+  ├─ drawables.sort(key=base_y)  world.py:273
   └─ item.draw(screen, camera) ─────────┘
         ├─ camera.world_to_screen(x, y)
         ├─ blit 影子 (28×10)
@@ -223,7 +223,7 @@ def distance_to(self, other: "Actor") -> float:
     return math.hypot(self.x - other.x, self.y - other.y)
 ```
 
-`base_y` 返回脚底 y。`World.draw` 把所有可绘制物按 `base_y` 从小到大排序（`world.py:260`），后画的盖住先画的。脚更靠下 = 离镜头更近 = 应该盖住别人。
+`base_y` 返回脚底 y。`World.draw` 把所有可绘制物按 `base_y` 从小到大排序（`world.py:273`），后画的盖住先画的。脚更靠下 = 离镜头更近 = 应该盖住别人。
 
 `distance_to` 用的是**脚底中心**的直线距离，不是碰撞盒距离。`World` 用它判断 `<= INTERACT_DISTANCE`（54，见 `settings.py:54`）能不能按 E。因为双方都用脚底，站在 NPC 正上方/下方时距离也合理。
 
@@ -361,7 +361,7 @@ if self._can_stand(self.x, self.y + step_y, town_map, npcs):
 
 **第五步：轴分离移动。** 注意第二个 `_can_stand` 用的是**可能已经更新过的 `self.x`**。如果横向成功、纵向失败，角色就只横移；如果横向失败、纵向成功，就沿墙滑。两次都失败则原地不动。
 
-单帧最大位移：`165 × 0.05 = 8.25` 像素（`dt` 上限在 `main.py:119`），小于脚宽 20、也小于格子 32，所以不会一帧穿过一堵墙。如果有人把 `PLAYER_SPEED` 调到 1000，这个前提就破了——见练习 3。
+单帧最大位移：`165 × 0.05 = 8.25` 像素（`dt` 上限在 `main.py:122`），小于脚宽 20、也小于格子 32，所以不会一帧穿过一堵墙。如果有人把 `PLAYER_SPEED` 调到 1000，这个前提就破了——见练习 3。
 
 ### 4.8 第 198–216 行：`_can_stand` 的两道门
 
@@ -402,9 +402,9 @@ def update(self, dt: float, player: Player, near: bool) -> None:
     self.update_animation(dt)
 ```
 
-`near` 由 `World` 算好传进来（`world.py:187`），NPC 自己不算距离——避免每个 NPC 都遍历一遍玩家。
+`near` 由 `World` 算好传进来（`world.py:200`），NPC 自己不算距离——避免每个 NPC 都遍历一遍玩家。
 
-- 玩家在 54 像素内：转头看玩家。即使对话框打开、玩家被冻结，这个逻辑仍然执行（`world.py:186-188`），所以对话时 NPC 会看着你。
+- 玩家在 54 像素内：转头看玩家。即使对话框打开、玩家被冻结，这个逻辑仍然执行（`world.py:199-201`），所以对话时 NPC 会看着你。
 - 玩家走远：恢复 `default_direction`，本作固定是 `"down"`（第 234 行）。所以小镇居民平时都朝下看。
 - `moving = False`：NPC 不走，动画停在站立帧。
 
@@ -443,7 +443,7 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 ### `base_y`（property）
 
 - **返回**：`self.y`。
-- **用途**：排序。相同 `base_y` 时顺序取决于列表顺序；`World` 里玩家最后 append（`world.py:258`），所以并列时玩家画在最上面。
+- **用途**：排序。相同 `base_y` 时顺序取决于列表顺序；`World` 里玩家最后 append（`world.py:271`），所以并列时玩家画在最上面。
 
 ### `distance_to(other)`
 
@@ -466,13 +466,13 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 
 - **参数**：目标 Surface、任何有 `world_to_screen` 的摄像机。
 - **副作用**：往 `target` 上 blit 两次（影子、精灵）。
-- **不负责**：排序、裁剪、名字标签。排序在 `World.draw`，名字在 `world.py:285-295`。
+- **不负责**：排序、裁剪、名字标签。排序在 `World.draw`，名字在 `world.py:298-308`。
 - **边界**：角色在屏幕外时仍然会 blit（只是画到看不见的地方）；没有做视锥裁剪。
 
 ### `name_anchor(camera)`
 
 - **返回**：`(screen_x, screen_y - 54)`。
-- **用途**：`World._draw_name_tag` 用它定位（`world.py:286`）。
+- **用途**：`World._draw_name_tag` 用它定位（`world.py:299`）。
 - **边界**：返回的是锚点，不是矩形；调用者自己 `get_rect(center=...)`。
 
 ### `Player.update(dt, keys, town_map, npcs)`
@@ -508,12 +508,12 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 | --- | --- | --- |
 | 我依赖 | `game/art.py` | `make_character_frames(look_id)` 返回 `{方向: [3 帧]}`；`make_shadow(w, h)` |
 | 我依赖 | `settings.py` | `PLAYER_SPEED`、`PLAYER_FEET_WIDTH/HEIGHT` |
-| 我被创建 | `game/world.py:53-71` | 玩家和 NPC 的脚底坐标由格子中心算出 |
-| 我被更新 | `game/world.py:180-188` | 对话打开时冻结玩家，但 NPC 仍转头 |
+| 我被创建 | `game/world.py:54-72` | 玩家和 NPC 的脚底坐标由格子中心算出 |
+| 我被更新 | `game/world.py:193-201` | 对话打开时冻结玩家，但 NPC 仍转头 |
 | 我调用地图 | `game/tilemap.py:610` | `rect_walkable(feet)` |
-| 我被排序 | `game/world.py:256-260` | 按 `base_y` |
-| 我被绘制 | `game/world.py:262-264` | `item.draw(screen, camera)` |
-| 我服务 UI | `game/ui.py:240` | 对话框头像取 `npc.frames["down"][0]` |
+| 我被排序 | `game/world.py:269-273` | 按 `base_y` |
+| 我被绘制 | `game/world.py:275-277` | `item.draw(screen, camera)` |
+| 我服务 UI | `game/ui.py:381` | 对话框头像取 `npc.frames["down"][0]` |
 
 **坐标契约**：世界坐标、脚底中心、y 向下增大。`World` 创建角色时写的是：
 
@@ -530,7 +530,7 @@ row * TILE + TILE - 6,      # 格子底部往上 6 像素
 
 | 想看什么 | 怎么做 |
 | --- | --- |
-| 碰撞盒长什么样 | 按 `F3`：绿色是玩家脚，黄色是 NPC 脚，红色是不可走物件（`world.py:359-379`） |
+| 碰撞盒长什么样 | 按 `F3`：绿色是玩家脚，黄色是 NPC 脚，红色是不可走物件（`world.py:372-392`） |
 | 为什么过不去 | 在 `_can_stand` 里打印 `feet` 和 `town_map.rect_walkable(feet)` |
 | 动画卡住 | 打印 `moving / anim_time / frame`；重点看早退分支有没有调 `update_animation` |
 | 斜走是不是变快 | 沿直线走 3 秒，量像素距离，应该约 `165×3=495`，不是 700 |

@@ -28,6 +28,7 @@ Windows 的中文输入法会附着在游戏窗口上。玩家一按字母键，
 
     place_ime_window(input_rect)   # 先定位候选框，再开始文本输入
     enable_ime()
+    place_ime_window(input_rect)   # 开始文本输入后再补一次，兼容不同平台
 
     # 事件循环里（World -> DialogueBox.handle_event）
     if event.type == pygame.TEXTINPUT:

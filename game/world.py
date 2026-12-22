@@ -33,7 +33,8 @@ from settings import (
     load_font,
 )
 
-# 对话选项对应的玩家台词。索引和 ui.DIALOGUE_OPTIONS 一一对应。
+# 固定选项对应的玩家台词。索引和 ui.DIALOGUE_OPTIONS 的前三项一一对应；
+# 自由输入框提交的文字会绕过这张表，直接作为 player_text 传进 _start_reply()。
 PLAYER_LINES = (
     "今天过得怎么样？",
     "你最近在忙什么？",

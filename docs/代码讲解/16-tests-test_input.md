@@ -1,22 +1,23 @@
-# `tests/test_input.py`：给输入法开关做一次"状态机体检"
+# `tests/test_input.py`：给输入法开关和自由输入框做一次"体检"
 
-> 文件位置：`tests/test_input.py` · 67 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_input.py` · 211 行 · 难度：★★☆☆☆
 >
-> 前置阅读：[`13-game-platform_input.md`](13-game-platform_input.md)（`_text_input_active`、`detach_ime`、`enable_ime`、`disable_ime`）。如果还没读，至少先记住：这个模块只有一个布尔状态，`True` 表示"输入框打开，允许打字"。
+> 前置阅读：[`13-game-platform_input.md`](13-game-platform_input.md)（`_text_input_active`、`detach_ime`、`enable_ime`、`disable_ime`）和 [`11-game-ui.md`](11-game-ui.md)（`DialogueBox` 的输入框状态）。如果还没读，至少先记住：`platform_input` 只有一个布尔状态，`True` 表示"输入框打开，允许打字"。
 >
 > 读完后你应该能回答：
 > - 为什么这里不测试 Win32 API 是否真的生效？
-> - 四个用例分别防的是哪两种"相反的问题"？
+> - `InputSwitchTests` 的四个用例分别防的是哪两种"相反的问题"？
+> - `DialogueInputTests` 为什么不用真实窗口也能测出输入框的收字、提交、取消和长度限制？
 > - 为什么 `tearDown` 必须调用 `disable_ime()`？
-> - 在 dummy 驱动下，为什么不能断言 `detach_ime()` 返回 `True`？
+> - `TEXTEDITING` 拼写期间，为什么 `Backspace` / `Enter` 不能直接删字或发送？
 
 ---
 
 ## 0. 一句话定位
 
-**这 4 个测试不碰真实窗口，只检查 `platform_input` 的开关状态机：启动时关、打开输入框时开、输入中不许被焦点事件关掉、关闭时能关回去。**
+**这个文件有两组测试：前 4 个只检查 `platform_input` 的开关状态机（启动时关、打开输入框时开、输入中不许被焦点事件关掉、关闭时能关回去）；后 8 个用 dummy 驱动下的 `DialogueBox` / `World` 检查自由输入框的文字收集、拼写/退格/取消、80 字上限和事件路由。**
 
-删掉它会怎样？游戏照样跑。但如果有人改了 `detach_ime()` 的守卫条件，玩家会遭遇两种完全相反、又都很难复现的 bug：平时 `WASD` 被输入法吃掉，或者想打字却打不出中文。
+删掉它会怎样？游戏照样跑。但如果有人改了 `detach_ime()` 的守卫条件，玩家会遭遇两种完全相反、又都很难复现的 bug：平时 `WASD` 被输入法吃掉，或者想打字却打不出中文；如果输入框事件处理写错，则会出现"按下 Enter 没发出去""拼音还没选词就把半成品发送了""关闭输入框后输入法没摘掉"等问题。
 
 ---
 
@@ -28,23 +29,35 @@ tests/test_input.py
   ├─ 模块导入前：SDL_VIDEODRIVER=dummy
   ├─ import pygame
   ├─ from game import platform_input        ← 导入模块，不是导入变量
+  ├─ from game.sprites import NPC
+  ├─ from game.ui import DialogueBox, MAX_INPUT_CHARS
+  ├─ from settings import SCREEN_HEIGHT, SCREEN_WIDTH
   │
-  ├─ setUpClass()
-  │    ├─ pygame.init()
-  │    └─ pygame.display.set_mode((64, 64))  ← start/stop_text_input 需要视频子系统
+  ├─ class InputSwitchTests（4 个用例：输入法开关状态机）
+  │    ├─ setUpClass() → pygame.init() + set_mode((64, 64))
+  │    ├─ tearDown() → platform_input.disable_ime()
+  │    └─ test_*
+  │         ├─ prepare_input() ──► disable_ime() ──► _text_input_active = False
+  │         ├─ enable_ime() / disable_ime() ──► True / False
+  │         ├─ detach_ime() ──► 若 active 为 True，直接 return False
+  │         └─ place_ime_window(Rect) ──► 不抛异常即可
   │
-  ├─ tearDown()
-  │    └─ platform_input.disable_ime()       ← 每个测试后复位全局状态
-  │
-  └─ test_*
-       ├─ prepare_input() ──► disable_ime() ──► _text_input_active = False
-       ├─ enable_ime()    ──► _text_input_active = True
-       ├─ disable_ime()   ──► _text_input_active = False
-       ├─ detach_ime()    ──► 若 active 为 True，直接 return False
-       └─ place_ime_window(Rect) ──► 不抛异常即可
+  └─ class DialogueInputTests（8 个用例：自由输入框）
+       ├─ setUp()   → disable_ime() + 新建 DialogueBox 并 open(npc, greeting)
+       ├─ tearDown()→ box.close() + disable_ime()
+       ├─ 小工具    → _open_input() / _text(text) / _key(key)
+       └─ test_*
+            ├─ T 打开输入框、TEXTINPUT 累积文字、Enter 返回 ("say", text) 并关闭输入法
+            ├─ Enter 也能打开输入框
+            ├─ TEXTEDITING 拼写期间 Backspace/Enter 不误操作；Esc 先退出输入框
+            ├─ 换行/空白过滤、80 字上限、空白不发送
+            ├─ 超长输入截断后提交
+            ├─ 打字机未完成时按 T 先补全，再按一次才打开输入框
+            ├─ 长文本 + composition 时 draw() 不崩
+            └─ 真实 World 把 TEXTINPUT+Enter 路由到 _start_reply()
 ```
 
-被测对象只有 `game/platform_input.py` 里的一个模块级布尔变量和几个函数。没有地图、没有角色、没有 World。
+前一组被测对象是 `game/platform_input.py` 里的一个模块级布尔变量和几个函数；后一组被测对象是 `DialogueBox` 的事件状态机，以及 `World.handle_event` 的事件转发。两组都不需要真实 Windows 窗口。
 
 ---
 
@@ -120,32 +133,49 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–14 | 模块 docstring | 明确说"不测 Win32，只测状态机"，并列出两种相反 bug |
-| 16–25 | 导入与环境变量 | dummy 驱动必须在 `import pygame` 之前设 |
-| 28–33 | 类 + `setUpClass` | 初始化 pygame，创建 64×64 display surface |
-| 35–37 | `tearDown` | 每个测试后 `disable_ime()` 复位 |
-| 39–41 | `test_prepare_input_disables_text_input` | 启动后必须处于"关闭输入法"状态 |
-| 43–49 | `test_enable_then_disable` | 开 → 关，两次状态都要对 |
-| 51–59 | `test_focus_event_does_not_detach_while_typing` | 输入中 `detach_ime()` 必须 no-op |
-| 61–63 | `test_place_ime_window_accepts_rect` | 传 `Rect` 不抛异常 |
-| 66–67 | `unittest.main()` | 允许直接运行 |
+| 1–17 | 模块 docstring | 不测 Win32；列出开关状态机 + 自由输入框两件事与两种相反 bug |
+| 19–31 | 导入与环境变量 | dummy 驱动必须在 `import pygame` 之前设；导入 `DialogueBox` 等 |
+| 34–69 | `InputSwitchTests` | 4 个输入法开关状态机用例 |
+| 36–39 | `setUpClass` | 初始化 pygame，创建 64×64 display surface |
+| 41–43 | `tearDown` | 每个测试后 `disable_ime()` 复位 |
+| 45–47 | `test_prepare_input_disables_text_input` | 启动后必须处于"关闭输入法"状态 |
+| 49–55 | `test_enable_then_disable` | 开 → 关，两次状态都要对 |
+| 57–65 | `test_focus_event_does_not_detach_while_typing` | 输入中 `detach_ime()` 必须 no-op |
+| 67–69 | `test_place_ime_window_accepts_rect` | 传 `Rect` 不抛异常 |
+| 72–207 | `DialogueInputTests` | 8 个自由输入框用例 |
+| 75–79 | `setUpClass` | 若还没有 display surface 就补建一个 |
+| 81–85 | `setUp` | 关闭输入法 + 新建 `DialogueBox` 并打开招呼 |
+| 87–89 | `tearDown` | 关闭对话框 + 关闭输入法 |
+| 91–100 | `_open_input` / `_text` / `_key` | 三个事件小工具：按 T、发 `TEXTINPUT`、发 `KEYDOWN` |
+| 102–114 | `test_t_opens_input_and_enter_submits` | 打开输入框 → 输入文字 → Enter 提交 → 输入法关闭 |
+| 116–120 | `test_enter_also_opens_input` | Enter 也能打开输入框 |
+| 122–151 | `test_composition_backspace_and_escape_cancel` | 拼写/退格/Esc 取消与两级退出 |
+| 153–165 | `test_input_length_newlines_and_empty_submit` | 空白不发送、过滤换行、80 字上限 |
+| 167–172 | `test_input_truncates_at_limit_and_submits` | 截断到 80 字后提交 |
+| 174–183 | `test_typing_animation_completes_before_opening_input` | 打字机未完成时先补全 |
+| 185–190 | `test_draw_input_box_with_composition_and_long_text` | 长文本 + 拼写绘制冒烟 |
+| 192–207 | `test_world_routes_free_text_to_reply_handler` | World 事件接线：把自由文本路由到 `_start_reply` |
+| 210–211 | `unittest.main()` | 允许直接运行 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–14 行：先说"不测什么"，比说"测什么"更重要
+### 4.1 第 1–17 行：先说"不测什么"，比说"测什么"更重要
 
 ```python
-"""输入法开关测试。
+"""输入法开关与对话框自由输入测试。
 
 这里不测试 Windows API 有没有真的生效（那需要真实窗口，CI 上跑不了），
-只测试"开关的状态机"是对的：
+只测试两件事：
 
-- 游戏启动后处于"关闭输入法"状态；
-- 打开输入框时 enable_ime() 会把状态切成"允许输入"；
-- 这期间窗口重新获得焦点，不应该又把输入法摘掉；
-- 关闭输入框后 disable_ime() 恢复"关闭输入法"。
+1. 输入法开关的状态机是对的：
+   - 游戏启动后处于"关闭输入法"状态；
+   - 打开输入框时 enable_ime() 会把状态切成"允许输入"；
+   - 这期间窗口重新获得焦点，不应该又把输入法摘掉；
+   - 关闭输入框后 disable_ime() 恢复"关闭输入法"。
+2. 对话框在 dummy 驱动下能正确收集文字、处理拼写/退格/取消和长度限制，
+   并把提交的文字经 World.handle_event 路由到回复逻辑。
 
 状态机错了，玩家就会遇到两种相反的问题：
   * 平时按 WASD 被输入法吃掉（该关的时候没关）；
@@ -155,13 +185,13 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 
 这段 docstring 做了三件事：
 
-1. **划清边界**：不测 Win32，只测状态机；
-2. **列出四条契约**，正好对应四个测试；
+1. **划清边界**：不测 Win32，只测 dummy 驱动下能测到的状态机和对话框逻辑；
+2. **列出两组契约**：前四条对应 `InputSwitchTests` 的四个测试，第二条对应 `DialogueInputTests` 的八个测试；
 3. **说明业务后果**：两种相反的 bug。
 
 最后一点尤其值得学。测试文件开头写"如果这里坏了，玩家会遇到什么"，比写"这是 InputSwitchTests 类"有用得多。
 
-### 4.2 第 16–25 行：dummy 驱动与模块导入
+### 4.2 第 19–31 行：dummy 驱动与模块导入
 
 ```python
 from __future__ import annotations
@@ -174,6 +204,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame
 
 from game import platform_input
+from game.sprites import NPC
+from game.ui import DialogueBox, MAX_INPUT_CHARS
+from settings import SCREEN_HEIGHT, SCREEN_WIDTH
 ```
 
 和地图测试一样，`SDL_VIDEODRIVER` 必须在 `import pygame` 之前设。这里用 `setdefault`，尊重开发者自己指定的驱动。
@@ -187,7 +220,7 @@ platform_input.prepare_input()
 
 如果写成 `from game.platform_input import prepare_input`，函数本身也能用，但读全局状态就没那么直观了。**测全局状态时，持有模块比持有函数名更稳。**
 
-### 4.3 第 28–33 行：为什么测试也要 `set_mode`
+### 4.3 第 34–39 行：为什么测试也要 `set_mode`
 
 ```python
 class InputSwitchTests(unittest.TestCase):
@@ -201,7 +234,7 @@ class InputSwitchTests(unittest.TestCase):
 
 这里没有 `.convert()`，所以 64×64 只是"够用"，没有地图测试那种"必须有 display surface"的硬性原因，但同样不能省。
 
-### 4.4 第 35–37 行：`tearDown` 是全局复位的保险
+### 4.4 第 41–43 行：`tearDown` 是全局复位的保险
 
 ```python
 def tearDown(self) -> None:
@@ -225,7 +258,7 @@ def tearDown(self) -> None:
 
 返回值被忽略，因为这里只关心状态复位。
 
-### 4.5 第 39–41 行：启动后必须是"关闭输入法"
+### 4.5 第 45–47 行：启动后必须是"关闭输入法"
 
 ```python
 def test_prepare_input_disables_text_input(self) -> None:
@@ -241,7 +274,7 @@ def test_prepare_input_disables_text_input(self) -> None:
 
 更有意义的写法是先 `enable_ime()`，确认 `True`，再 `prepare_input()`，确认 `False`。这样才真正验证了"关"的动作。后面的练习 1 会让你改。
 
-### 4.6 第 43–49 行：开和关两个方向都要测
+### 4.6 第 49–55 行：开和关两个方向都要测
 
 ```python
 def test_enable_then_disable(self) -> None:
@@ -270,7 +303,7 @@ disable → False
 
 **两个方向都要断言，只测一边会漏掉另一半。**
 
-### 4.7 第 51–59 行：输入中，焦点事件不许摘输入法
+### 4.7 第 57–65 行：输入中，焦点事件不许摘输入法
 
 ```python
 def test_focus_event_does_not_detach_while_typing(self) -> None:
@@ -299,7 +332,7 @@ def test_focus_event_does_not_detach_while_typing(self) -> None:
 
 `try/finally` 保证即使第一个断言失败，也会执行 `disable_ime()`，不让脏状态泄漏给后续断言或测试。
 
-### 4.8 第 61–63 行：`place_ime_window` 只做冒烟测试
+### 4.8 第 67–69 行：`place_ime_window` 只做冒烟测试
 
 ```python
 def test_place_ime_window_accepts_rect(self) -> None:
@@ -331,32 +364,217 @@ with mock.patch("pygame.key.set_text_input_rect") as set_rect:
 
 后面的练习会让你写。
 
-### 4.9 这四个测试**没有**证明什么
+### 4.9 这些测试**没有**证明什么
 
 | 没证明的事 | 需要怎么验证 |
 | --- | --- |
 | Windows 输入法真的从窗口上摘下来了 | 在真实 Windows 上跑游戏，用中文输入法按 `WASD` |
 | `stop_text_input()` 真的阻止了候选框 | 真实窗口 + 真实输入法，观察候选框 |
-| 候选框出现在输入框附近 | 真实输入框 + 真实输入法，肉眼确认 |
+| 候选框出现在输入框附近 | 真实输入框 + 真实输入法，肉眼确认；`SDL_IME_SHOW_UI=1` 也要先生效 |
+| 真实输入法会把 `TEXTEDITING` / `TEXTINPUT` 按什么顺序发过来 | 真实 Windows 输入法手工打字、选词、按 Esc/回车 |
 | 非 Windows 平台不崩 | 在 Mac/Linux 上跑，或至少跑这个测试文件 |
 
-这不是测试的缺陷，而是**测试边界的诚实声明**。单元测试负责状态机，手工验收负责平台行为。
+这不是测试的缺陷，而是**测试边界的诚实声明**。单元测试负责状态机和事件接线，手工验收负责平台行为。
 
-### 4.10 四个常见坑
+### 4.10 第 72–100 行：`DialogueInputTests` 的夹具与小工具
+
+```python
+class DialogueInputTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        if pygame.display.get_surface() is None:
+            pygame.init()
+            pygame.display.set_mode((64, 64))
+
+    def setUp(self) -> None:
+        platform_input.disable_ime()
+        self.box = DialogueBox()
+        self.npc = NPC("chen", "陈海生", 0, 0, home_name="海生船屋")
+        self.box.open(self.npc, "你好。")
+
+    def tearDown(self) -> None:
+        self.box.close()
+        platform_input.disable_ime()
+
+    def _open_input(self) -> None:
+        self.box.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_t}))
+        ...
+
+    def _text(self, text: str) -> None:
+        self.box.handle_event(pygame.event.Event(pygame.TEXTINPUT, {"text": text}))
+
+    def _key(self, key: int):
+        return self.box.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": key}))
+```
+
+几个细节：
+
+- `setUpClass` 先检查 `get_surface()`，因为同一个文件里 `InputSwitchTests` 可能已经创建过 64×64 窗口；测试只要求有显示 Surface，不关心大小。
+- `setUp` 每个测试都新建一个 `DialogueBox`，用最小 `NPC`（只需要 `frames["down"][0]` 等绘制字段）打开一句招呼。招呼语会直接显示完，所以测试一上来就处于"可变输入/可选话题"状态。
+- `tearDown` 既关对话框又关输入法；即使某个测试失败，也不会把 `_text_input_active` 留成 `True`。
+- `_open_input` 发送真实的 `KEYDOWN K_t`，而不是直接改 `state.input_active`，这样也在测 `handle_event → handle_key → open_input` 这条链。`_text` 发 `TEXTINPUT`，`_key` 发 `KEYDOWN` 并返回动作元组。
+
+### 4.11 第 102–120 行：`T` / `Enter` 打开输入框，`Enter` 提交
+
+```python
+def test_t_opens_input_and_enter_submits(self) -> None:
+    self._open_input()
+    self.assertTrue(platform_input._text_input_active)
+
+    self._text("今")
+    self._text("天钓到了什么？")
+    self.assertEqual(self.box.state.input_text, "今天钓到了什么？")
+
+    action = self._key(pygame.K_RETURN)
+    self.assertEqual(action, ("say", "今天钓到了什么？"))
+    self.assertFalse(self.box.state.input_active)
+    self.assertFalse(platform_input._text_input_active)
+
+def test_enter_also_opens_input(self) -> None:
+    self.box.handle_event(
+        pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN})
+    )
+    self.assertTrue(self.box.state.input_active)
+```
+
+`test_t_opens_input_and_enter_submits` 同时验证三件事：`T` 打开输入框后 `enable_ime()` 生效；多次 `TEXTINPUT` 会拼成草稿；`Enter` 返回 `("say", text)` 并且 `_end_input()` 调用了 `disable_ime()`。`test_enter_also_opens_input` 补测另一个入口键：普通 `Enter` 也能打开输入框。
+
+注意 `K_t` 和 `K_RETURN` 在输入框打开后的行为不同：`K_t` 是字母键，在输入模式下不应该再被当成"打开输入框"或任何选项；`K_RETURN` 在 `composition` 为空时才提交。
+
+### 4.12 第 122–151 行：拼写、退格、Esc 的三层优先级
+
+```python
+def test_composition_backspace_and_escape_cancel(self) -> None:
+    self._open_input()
+    self._text("hello")
+    self.box.handle_event(
+        pygame.event.Event(pygame.TEXTEDITING, {"text": "ni", "start": 0, "length": 2})
+    )
+    self.assertEqual(self.box.state.composition, "ni")
+
+    # 拼写中：Backspace/Enter 交给输入法，不删已上屏文字，也不发送。
+    self.assertIsNone(self._key(pygame.K_BACKSPACE))
+    self.assertEqual(self.box.state.input_text, "hello")
+    self.assertIsNone(self._key(pygame.K_RETURN))
+    self.assertTrue(self.box.state.input_active)
+
+    # 上屏后：拼写提示清空。
+    self._text("你")
+    self.assertEqual(self.box.state.input_text, "hello你")
+    self.assertEqual(self.box.state.composition, "")
+
+    # 拼写为空时 Backspace 删除最后一个已上屏字符。
+    self._key(pygame.K_BACKSPACE)
+    self.assertEqual(self.box.state.input_text, "hello")
+
+    # 第一次 Esc 退出输入框但不关闭对话框；输入法被摘掉。
+    self.assertIsNone(self._key(pygame.K_ESCAPE))
+    self.assertFalse(self.box.state.input_active)
+    self.assertTrue(self.box.visible)
+    self.assertFalse(platform_input._text_input_active)
+
+    # 第二次 Esc（普通模式）才关闭对话。
+    self.assertEqual(self._key(pygame.K_ESCAPE), ("close", 0))
+```
+
+这个用例模拟中文输入法的真实顺序：先输入一些已上屏文字 → 输入法报告正在拼写的拼音 `TEXTEDITING`（`composition="ni"`）→ 用户可能按 `Backspace` 改拼音或按 `Enter` 选候选词。这时候**不能**让游戏把拼音删了或把半成品发出去，所以 `_handle_input_key` 在 `composition` 非空时直接忽略 `Backspace` / `Enter`。等 `TEXTINPUT("你")` 到来，说明已经上屏，`_append_text` 清空 `composition`，之后再按 `Backspace` 才删已上屏的字。
+
+`Esc` 的优先级更有层次：拼写中第一次 `Esc` 清 `composition`；拼写为空后 `Esc` 退出输入框（`_end_input()`，输入法摘掉、草稿清空）但对话框还在；退出输入框后再按 `Esc` 才是普通模式的 `("close", 0)`。这保证玩家不会想取消拼音却把整个对话关了。
+
+### 4.13 第 153–172 行：空白、换行和 80 字上限
+
+```python
+def test_input_length_newlines_and_empty_submit(self) -> None:
+    self._open_input()
+    self.assertIsNone(self._key(pygame.K_RETURN))   # 空内容不发送
+    self._text("   ")
+    self.assertIsNone(self._key(pygame.K_RETURN))   # 只有空白也不发送
+    self.assertTrue(self.box.state.input_active)
+
+    self._text("第一行\n第二行")
+    self.assertEqual(self.box.state.input_text, "   第一行第二行")
+
+    self._text("字" * (MAX_INPUT_CHARS + 10))
+    self.assertEqual(len(self.box.state.input_text), MAX_INPUT_CHARS)
+
+def test_input_truncates_at_limit_and_submits(self) -> None:
+    self._open_input()
+    self._text("字" * (MAX_INPUT_CHARS + 10))
+    expected = "字" * MAX_INPUT_CHARS
+    self.assertEqual(self.box.state.input_text, expected)
+    self.assertEqual(self._key(pygame.K_RETURN), ("say", expected))
+```
+
+- 空草稿 / 纯空格：`Enter` 返回 `None`，输入框保持打开，避免发出空问题。
+- `_append_text` 跳过 `\r\n\t` 和其他不可打印字符，所以 `"第一行\n第二行"` 变成一行拼接。
+- 上限用 `MAX_INPUT_CHARS = 80` 控制：`_append_text` 逐字符追加，达到 80 就 `break`，不是先拼完再截断。这样既不会画出超长的一行，也不会把超长文本送给 DeepSeek 浪费 token。
+- 第二个用例确认截断后的内容还能正常 `Enter` 提交。
+
+### 4.14 第 174–190 行：打字机与绘制冒烟
+
+```python
+def test_typing_animation_completes_before_opening_input(self) -> None:
+    self.box.set_reply("这是一句比较长的回复。", via_api=False, reason="offline-forced")
+    self.assertTrue(self.box.state.typing)
+    self.assertIsNone(self._key(pygame.K_t))
+    self.assertFalse(self.box.state.input_active)
+    self.assertFalse(self.box.state.typing)
+    self.assertIsNone(self._key(pygame.K_t))
+    self.assertTrue(self.box.state.input_active)
+
+def test_draw_input_box_with_composition_and_long_text(self) -> None:
+    self._open_input()
+    self._text("字" * 60)
+    self.box.handle_event(pygame.event.Event(pygame.TEXTEDITING, {"text": "pinyin"}))
+    surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    self.box.draw(surface)
+```
+
+第一个测试对应 `handle_key` 里的规则：打字机还没显示完时按 `T` / `Enter` / 数字，先把整句显示完并返回 `None`，**再按一次**才打开输入框或选择话题，防止玩家没看清就操作。第二个测试用一块与窗口同尺寸的普通 Surface 画出"60 个已上屏汉字 + 正在拼写的 pinyin"，主要防 `_draw_input_box` 的换行、多行截断和强调色分支出现异常（比如少数字符时 `cut` 为负、`suffix_x` 未定义等）。
+
+### 4.15 第 192–207 行：`World` 事件接线
+
+```python
+def test_world_routes_free_text_to_reply_handler(self) -> None:
+    from game.world import World
+
+    world = World()
+    world.dialogue_box.open(world.npcs[0], "你好。")
+    captured: list[str] = []
+    world._start_reply = lambda text: captured.append(text)
+
+    world.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
+    world.handle_event(pygame.event.Event(pygame.TEXTINPUT, {"text": "自由聊天"}))
+    world.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_RETURN}))
+
+    self.assertEqual(captured, ["自由聊天"])
+    self.assertFalse(platform_input._text_input_active)
+    self.assertFalse(world.dialogue_box.state.input_active)
+```
+
+这是整组测试里唯一碰 `World` 的用例，也是最重要的"接线测试"：
+
+- 用真实 `World()`（dummy 驱动下可以构造）验证对话框打开后，`World.handle_event` 真的把 `KEYDOWN` / `TEXTINPUT` 都转发给了 `DialogueBox`，而不是只转发 `TEXTINPUT` 或只转发 `KEYDOWN`；
+- 把 `_start_reply` 临时替换成记录 lambda，就能在不启动后台线程、不调用引擎的情况下断言收到的 `player_text` 是 `"自由聊天"`；
+- 最后确认提交后输入法开关和 `input_active` 都复位了。
+
+严格来说这不算纯粹的输入法单元测试，但它守住了"`DialogueBox` 返回 `("say", text)` 后，`World` 真的把它送进 `_start_reply`"这条跨文件协议——这也是上一轮实现自由输入时最容易漏掉的接线。
+
+### 4.16 四个常见坑
 
 **坑 1：测试顺序依赖。**
 
-如果某个测试 `enable_ime()` 后没有复位，下一个测试可能一开始就是 `True`。当前代码靠 `tearDown` + 测试内部的 `disable_ime()` 双重保证。你新加测试时，也要遵守这个约定：**谁打开，谁负责关；关不掉就交给 `tearDown`。**
+如果某个测试 `enable_ime()` 后没有复位，下一个测试可能一开始就是 `True`。当前代码靠 `tearDown` + 测试内部的 `disable_ime()` 双重保证；`DialogueInputTests` 的 `setUp` / `tearDown` 也会各关一次并关闭对话框。你新加测试时，也要遵守这个约定：**谁打开，谁负责关；关不掉就交给 `tearDown`。**
 
 **坑 2：在 dummy 驱动下断言 `detach_ime()` 返回 `True`。**
 
-dummy 没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime()` 必然返回 `False`；在 Mac/Linux 上更是第一个条件就返回。测试应该断言**状态**，而不是"Win32 调用成功"。断言 `True` 会让测试只能在特定 Windows 环境下通过。
+dummy 没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime()` 必然返回 `False`；在 Mac/Linux 上更是第一个条件就返回。测试应该断言**状态**，而不是“Win32 调用成功”。断言 `True` 会让测试只能在特定 Windows 环境下通过。
 
-**坑 3：忘了 `try/finally`。**
+**坑 3：忘了 `try/finally` 或 `tearDown`。**
 
-`unittest` 的 `tearDown` 通常会在断言失败后执行，所以不是世界末日；但测试内部的 `try/finally` 能让"清理"和"被测试的代码"靠得更近，也方便你单独调用这个测试方法。尤其是这个用例：`enable_ime()` 之后如果第一个断言就失败，没有 `finally` 的话，后面的 `assertTrue` 不会执行，状态会一直留到 `tearDown`。有 `finally`，语义更清楚。
+`unittest` 的 `tearDown` 通常会在断言失败后执行，所以不是世界末日；但测试内部的 `try/finally` 能让“清理”和“被测试的代码”靠得更近，也方便你单独调用这个测试方法。尤其是这个用例：`enable_ime()` 之后如果第一个断言就失败，没有 `finally` 的话，后面的 `assertTrue` 不会执行，状态会一直留到 `tearDown`。有 `finally`，语义更清楚。
 
-**坑 4：直接改 `_text_input_active` 来"准备状态"。**
+**坑 4：直接改 `_text_input_active` 来“准备状态”。**
 
 比如：
 
@@ -366,45 +584,41 @@ platform_input._text_input_active = True   # 不要这样
 
 这样绕过了 `enable_ime()`，也就绕过了 `start_text_input()`。测试看起来在测状态机，实际上测的是一个跟生产行为不一致的假状态。**准备状态也要走公开函数。**
 
+**坑 5：在 `DialogueInputTests` 里忘了先有 display surface。**
+
+`DialogueBox` 构造时加载字体并 `convert_alpha()`，没有显示 Surface 会直接报 `pygame.error`。`setUpClass` 里的 `if pygame.display.get_surface() is None` 就是为了在单独跑这个类时补建一个 64×64 的 Surface；单独跑 `tests.test_input.DialogueInputTests` 时它就会派上用场。
+
+**坑 6：用 `TEXTEDITING` 测试提交。**
+
+`TEXTEDITING` 只是输入法“正在拼写”的预览，不是上屏文字；测试里必须先发 `TEXTINPUT` 再断言 `input_text`，只有在测“拼写期间按 Backspace/Enter 不生效”时才发 `TEXTEDITING`。
+
 ---
 
-## 5. 四个用例逐个拆：各自在防什么
+## 5. 十二个用例逐个拆：各自在防什么
 
-### 5.1 `test_prepare_input_disables_text_input`
+### 5.1 `InputSwitchTests`（状态机）
 
-| 项目 | 内容 |
-| --- | --- |
-| 防的回归 | 启动时没有关闭文本输入，`WASD` 被输入法截走 |
-| 怎么构造 | 直接调 `prepare_input()`，读状态 |
-| 断言含义 | `_text_input_active is False` |
-| 局限 | 初始值本来就是 `False`，即使函数是空操作也会通过；应先 `enable_ime()` 再测 |
+| 用例 | 防的回归 | 怎么构造 | 断言含义 | 局限 |
+| --- | --- | --- | --- | --- |
+| `test_prepare_input_disables_text_input` | 启动时没有关闭文本输入，`WASD` 被输入法截走 | 直接调 `prepare_input()`，读状态 | `_text_input_active is False` | 初始值本来就是 `False`，即使函数是空操作也会通过；应先 `enable_ime()` 再测 |
+| `test_enable_then_disable` | `enable_ime()` 没把状态设真（打不了中文）；`disable_ime()` 没把状态设假（`WASD` 被吃） | 先 `disable` 清场，再 `enable`，断言真；再 `disable`，断言假 | 两个方向的状态转换都正确 | 只测标志，不测 SDL 的 `start/stop_text_input` 是否真的被调用 |
+| `test_focus_event_does_not_detach_while_typing` | 输入框打开时，`WINDOWFOCUSGAINED` 把输入法摘掉，玩家打不出中文 | `enable_ime()`，再调 `detach_ime()` | `detach_ime()` 返回 `False`，且状态仍为 `True` | 没有真的触发 `WINDOWFOCUSGAINED` 事件，只是直接调函数；但事件处理最终也是调这个函数，够了 |
+| `test_place_ime_window_accepts_rect` | 函数签名/参数类型改坏，调用时抛异常（虽然生产代码会吞掉） | 传一个 `pygame.Rect`，不接返回值 | 没有异常逃出来 | 因为生产代码吞异常，这个测试几乎恒过；要验证参数传递需要 mock |
 
-### 5.2 `test_enable_then_disable`
+### 5.2 `DialogueInputTests`（自由输入框）
 
-| 项目 | 内容 |
-| --- | --- |
-| 防的回归 | `enable_ime()` 没把状态设真（打不了中文）；`disable_ime()` 没把状态设假（`WASD` 被吃） |
-| 怎么构造 | 先 `disable` 清场，再 `enable`，断言真；再 `disable`，断言假 |
-| 断言含义 | 两个方向的状态转换都正确 |
-| 局限 | 只测标志，不测 SDL 的 `start/stop_text_input` 是否真的被调用 |
+| 用例（行号） | 防的回归 | 怎么构造 | 断言含义 |
+| --- | --- | --- | --- |
+| `test_t_opens_input_and_enter_submits`（102–114） | `T` 打不开输入框、输入法没开、草稿拼不起来、Enter 不提交或提交后输入法没关 | `T` → 两次 `TEXTINPUT` → `Enter` | `_text_input_active` 为真 → 草稿等于拼接结果 → 动作是 `("say", 文本)` → 输入法与 `input_active` 都是 `False` |
+| `test_enter_also_opens_input`（116–120） | 只有 `T` 能打开，`Enter` 入口失效 | 普通模式发 `KEYDOWN K_RETURN` | `input_active` 为真 |
+| `test_composition_backspace_and_escape_cancel`（122–151） | 拼写中 Enter/Backspace 误发送或误删；Esc 一次就关掉整个对话；退出输入框后输入法没摘 | `TEXTINPUT("hello")` → `TEXTEDITING("ni")` → Backspace/Enter → 上屏 → Backspace → Esc → Esc | 拼写中不删不发；上屏清空 `composition`；无拼写时 Backspace 删一字；第一次 Esc 只退输入框且摘输入法；第二次 Esc 返回 `("close", 0)` |
+| `test_input_length_newlines_and_empty_submit`（153–165） | 空消息/纯空格被发出去；换行把输入框撑坏；超过 80 字仍被追加 | 空 Enter、空格 Enter、带 `\n` 的文本、`MAX_INPUT_CHARS + 10` 个字 | 空内容不返回动作且仍在输入模式；换行被过滤；长度被截到 `MAX_INPUT_CHARS` |
+| `test_input_truncates_at_limit_and_submits`（167–172） | 截断后的内容无法发送，或发送的不是截断后的内容 | 超长 `TEXTINPUT` 后按 Enter | 草稿等于 80 个字，动作是 `("say", 同样的 80 字)` |
+| `test_typing_animation_completes_before_opening_input`（174–183） | 打字机没完就按 `T` 直接打开输入框；补全后还停在打字状态 | `set_reply` 长句 → 按 `T` → 再按 `T` | 第一次按 `T` 只把 `typing` 变 `False`；第二次才 `input_active=True` |
+| `test_draw_input_box_with_composition_and_long_text`（185–190） | `_draw_input_box` 在长文本 + 拼写提示时抛异常 | 输入 60 个字 + `TEXTEDITING("pinyin")`，调用 `box.draw(surface)` | 不抛异常（冒烟） |
+| `test_world_routes_free_text_to_reply_handler`（192–207） | `World.handle_event` 只转发 `KEYDOWN` 或漏掉 `TEXTINPUT`，导致自由输入到不了 `_start_reply` | 真实 `World` 打开对话框，替换 `_start_reply` 为记录 lambda，依次发 `KEYDOWN(Enter)` / `TEXTINPUT` / `KEYDOWN(Enter)` | 收到 `["自由聊天"]`，且输入法开关和 `input_active` 已复位 |
 
-### 5.3 `test_focus_event_does_not_detach_while_typing`
-
-| 项目 | 内容 |
-| --- | --- |
-| 防的回归 | 输入框打开时，`WINDOWFOCUSGAINED` 把输入法摘掉，玩家打不出中文 |
-| 怎么构造 | `enable_ime()`，再调 `detach_ime()` |
-| 断言含义 | `detach_ime()` 返回 `False`，且状态仍为 `True` |
-| 局限 | 没有真的触发 `WINDOWFOCUSGAINED` 事件，只是直接调函数；但事件处理最终也是调这个函数，够了 |
-
-### 5.4 `test_place_ime_window_accepts_rect`
-
-| 项目 | 内容 |
-| --- | --- |
-| 防的回归 | 函数签名/参数类型改坏，调用时抛异常（虽然生产代码会吞掉） |
-| 怎么构造 | 传一个 `pygame.Rect`，不接返回值 |
-| 断言含义 | 没有异常逃出来 |
-| 局限 | 因为生产代码吞异常，这个测试几乎恒过；要验证参数传递需要 mock |
+后四个用例的“局限”也值得写清楚：绘制测试只保证不崩，不检查像素；`World` 接线测试替换了 `_start_reply`，所以不验证线程/引擎/API，只验证事件路由和协议；`TEXTINPUT` 在 dummy 下是手工构造的，真实输入法的发送顺序要在 Windows 上手工验证。
 
 ---
 
@@ -413,18 +627,26 @@ platform_input._text_input_active = True   # 不要这样
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我依赖 | `game/platform_input.py` | `_text_input_active`、`prepare_input`、`enable_ime`、`disable_ime`、`detach_ime`、`place_ime_window` |
-| 我依赖 | pygame | 只用于 `init`、`set_mode`、`Rect`，不画游戏 |
-| 我模拟的调用方 | `main.py` | 启动时 `prepare_input()`；焦点事件里 `detach_ime()` |
-| 我模拟的调用方 | 未来的输入框 | 打开时 `enable_ime()`，关闭时 `disable_ime()` |
-| 我不碰 | `game/world.py`、地图、对话 | 输入法测试完全独立 |
+| 我依赖 | `game/ui.py` | `DialogueBox`：`open/close/handle_event/handle_key/draw/state`；`MAX_INPUT_CHARS = 80` |
+| 我依赖 | `game/sprites.py` | 最小 `NPC("chen", "陈海生", 0, 0, home_name="海生船屋")` 作为对话框对象 |
+| 我依赖 | `settings.py` | `SCREEN_WIDTH` / `SCREEN_HEIGHT`，用于绘制冒烟测试的 Surface |
+| 我依赖 | `game/world.py` | 最后一个用例用真实 `World()` 验证事件路由（只在方法内部延迟导入） |
+| 我依赖 | pygame | `init`、`set_mode`、`Rect`、`event.Event`、`Surface`、`KEYDOWN`/`TEXTINPUT`/`TEXTEDITING` |
+| 我模拟的调用方 | `main.py` | 启动时 `prepare_input()`；焦点事件里 `detach_ime()`；事件循环把全部事件交给 `world.handle_event` |
+| 我模拟的调用方 | `DialogueBox` | 打开输入框时 `place_ime_window` + `enable_ime`；退出时 `disable_ime` |
+| 我不碰 | 地图、对话引擎、真实网络/API | 都不需要 |
 
 和生产代码的对应关系：
 
 ```text
-main.py:90       prepare_input()      → test_prepare_input_disables_text_input
-main.py:125      detach_ime()         → test_focus_event_does_not_detach_while_typing
-（未来）输入框     enable/disable       → test_enable_then_disable
-（未来）输入框布局  place_ime_window    → test_place_ime_window_accepts_rect
+main.py:93          prepare_input()           → test_prepare_input_disables_text_input
+main.py:127-128     WINDOWFOCUSGAINED/detach  → test_focus_event_does_not_detach_while_typing
+ui.py DialogueBox   open_input/_end_input     → test_t_opens_input_and_enter_submits / test_enter_also_opens_input
+ui.py handle_event  TEXTINPUT/TEXTEDITING     → test_composition_backspace_and_escape_cancel
+ui.py _append_text  strip/过滤/80 字上限       → test_input_length_newlines_and_empty_submit / test_input_truncates_at_limit_and_submits
+ui.py handle_key    打字机先补全               → test_typing_animation_completes_before_opening_input
+ui.py _draw_input_box 长文本+拼写              → test_draw_input_box_with_composition_and_long_text
+world.py handle_event 对话框事件路由           → test_world_routes_free_text_to_reply_handler
 ```
 
 ---
@@ -436,10 +658,16 @@ main.py:125      detach_ime()         → test_focus_event_does_not_detach_while
 ```powershell
 cd C:\Users\qqh\PygameFishmanTown
 
-# 只跑输入法测试
+# 只跑这个测试文件
 .\.venv\Scripts\python -m unittest tests.test_input -v
 
-# 只跑"输入中不许摘"这个用例
+# 只跑输入法开关这一组
+.\.venv\Scripts\python -m unittest tests.test_input.InputSwitchTests -v
+
+# 只跑自由输入框这一组
+.\.venv\Scripts\python -m unittest tests.test_input.DialogueInputTests -v
+
+# 只跑“输入中不许摘”这个用例
 .\.venv\Scripts\python -m unittest tests.test_input.InputSwitchTests.test_focus_event_does_not_detach_while_typing -v
 
 # 全部测试
@@ -448,30 +676,35 @@ cd C:\Users\qqh\PygameFishmanTown
 
 输出里会看到 pygame 的欢迎语和版本号，这是正常的（测试文件没有设 `PYGAME_HIDE_SUPPORT_PROMPT`）。
 
-如果想观察测试顺序：
-
-```powershell
-.\.venv\Scripts\python -m unittest tests.test_input -v
-```
-
-`unittest` 默认按方法名字母序执行，当前顺序是：
+`unittest` 默认按类定义顺序、再按方法名字母序执行，当前顺序是：
 
 ```text
-test_enable_then_disable
-test_focus_event_does_not_detach_while_typing
-test_place_ime_window_accepts_rect
-test_prepare_input_disables_text_input
+InputSwitchTests:
+  test_enable_then_disable
+  test_focus_event_does_not_detach_while_typing
+  test_place_ime_window_accepts_rect
+  test_prepare_input_disables_text_input
+DialogueInputTests:
+  test_composition_backspace_and_escape_cancel
+  test_draw_input_box_with_composition_and_long_text
+  test_enter_also_opens_input
+  test_input_length_newlines_and_empty_submit
+  test_input_truncates_at_limit_and_submits
+  test_t_opens_input_and_enter_submits
+  test_typing_animation_completes_before_opening_input
+  test_world_routes_free_text_to_reply_handler
 ```
 
 每个方法结束后都会跑 `tearDown`。你可以临时注释掉 `tearDown`，观察后面测试是否仍然通过——大概率仍然通过，因为测试内部大多自己收尾了；但这不是你该依赖的，一旦某个断言在收尾前失败，脏状态就会泄漏。
 
 真正的平台验证只能手工做：
 
-1. 在 Windows 上启动 `python main.py`；
-2. 确保中文输入法是激活状态；
-3. 按 `WASD`、`E`、`H`，确认角色能走、能对话；
-4. Alt+Tab 切走再切回，再按一遍；
-5. 如果以后做了输入框，再测"打开输入框能打中文、关闭后能走路"。
+1. 在 Windows 上启动 `python main.py`（不要加 `--offline` 也可以，离线模板同样能验证输入）；
+2. 确保中文输入法是激活状态，在游戏里按 `WASD`、`E`、`H`，确认角色能走、能对话，输入法不会吃掉按键；
+3. Alt+Tab 切走再切回，再按一遍，确认焦点恢复后仍能走路；
+4. 走到 NPC 前按 `E` 打开对话，按 `T`（或 `Enter`），确认输入框出现、系统拼音候选框出现在输入框附近；
+5. 打几个中文并选词，按 `Enter` 发送，确认 NPC 的回复引用了你输入的内容；
+6. 再按 `T` 打开输入框，按 `Esc` 取消输入，确认回到选项且能继续按 `1/2/3`；再按 `Esc` 关闭对话，确认 `WASD` 立刻恢复移动。
 
 ---
 
@@ -479,7 +712,7 @@ test_prepare_input_disables_text_input
 
 ### 练习 1（简单）：让 `prepare_input` 的测试真的有意义
 
-现在它一开始就是 `False`，测不出"关"的动作。改成：
+现在它一开始就是 `False`，测不出“关”的动作。改成：
 
 ```python
 def test_prepare_input_disables_text_input(self) -> None:
@@ -490,7 +723,7 @@ def test_prepare_input_disables_text_input(self) -> None:
     self.assertFalse(platform_input._text_input_active)
 ```
 
-跑一遍。然后把 `prepare_input()` 临时改成 `return False`（不调用 `disable_ime`），确认新测试会失败，而旧测试不会。**亲手看到"弱测试"和"强测试"的区别。**
+跑一遍。然后把 `prepare_input()` 临时改成 `return False`（不调用 `disable_ime`），确认新测试会失败，而旧测试不会。**亲手看到“弱测试”和“强测试”的区别。**
 
 ### 练习 2（中等）：用 mock 验证 SDL 层真的被调用
 
@@ -505,11 +738,11 @@ def test_disable_calls_stop_text_input(self) -> None:
         stop.assert_called_once_with()
 ```
 
-再写一个 `enable` 的版本，盯 `start_text_input`。思考：为什么这两个测试不需要真实窗口？因为 mock 替换了真实函数，我们只验证"有没有调用"，不验证"调用后系统发生了什么"。
+再写一个 `enable` 的版本，盯 `start_text_input`。还可以再盯 `DialogueBox.open_input()` 是否调用了 `place_ime_window` 两次。思考：为什么这两个测试不需要真实窗口？因为 mock 替换了真实函数，我们只验证“有没有调用”，不验证“调用后系统发生了什么”。
 
 ### 练习 3（进阶）：把开关包成上下文管理器
 
-现在每个调用方都要自己记得 `enable_ime()` / `disable_ime()`，一旦中间抛异常就可能漏关。在 `platform_input.py` 里加：
+现在每个调用方（`DialogueBox`）都要自己记得 `enable_ime()` / `disable_ime()`，一旦中间抛异常就可能漏关。在 `platform_input.py` 里加：
 
 ```python
 from contextlib import contextmanager
@@ -534,7 +767,11 @@ def test_typing_mode_restores_on_exception(self) -> None:
     self.assertFalse(platform_input._text_input_active)
 ```
 
-这个练习把"状态机"和"异常安全"连了起来：**输入框可能因为任何原因提前关闭，`finally` 保证输入法一定被还回去。**
+这个练习把“状态机”和“异常安全”连了起来：**输入框可能因为任何原因提前关闭，`finally` 保证输入法一定被还回去。**
+
+### 练习 4（中等）：给自由输入补一个控制字符测试
+
+`_append_text` 会跳过 `not char.isprintable()` 或 `\r\n\t` 的字符。参照 `test_input_length_newlines_and_empty_submit` 的写法，发一个包含 `"\x00"`、`"\t"`、`"a"` 的 `TEXTINPUT`，断言 `input_text` 只剩 `"a"`；再发一个组合字符 `TEXTEDITING("ni")`，断言 `handle_event` 对未知事件类型（例如 `pygame.MOUSEBUTTONDOWN`）不会误删草稿或退出输入模式。
 
 ### 改完之后：一个重构方向
 
@@ -545,7 +782,7 @@ def text_input_active() -> bool:
     return _text_input_active
 ```
 
-测试改成 `platform_input.text_input_active()`。这不仅是"封装"，还让测试的意图更清楚：它测的是"当前是否处于输入模式"，而不是"某个下划线变量等于什么"。
+测试改成 `platform_input.text_input_active()`。这不仅是“封装”，还让测试的意图更清楚：它测的是“当前是否处于输入模式”，而不是“某个下划线变量等于什么”。
 
 更彻底的做法是把状态机抽成一个类：
 
@@ -557,7 +794,7 @@ class InputMode:
     def detach_if_idle(self) -> bool: ...
 ```
 
-`backend` 负责真正的 SDL/Win32 调用，测试注入一个假的 backend，就能同时断言"状态变了"和"该调的 API 调了"。这比直接操作模块全局变量更接近真实结构，也更容易扩展到多个窗口。
+`backend` 负责真正的 SDL/Win32 调用，测试注入一个假的 backend，就能同时断言“状态变了”和“该调的 API 调了”。这比直接操作模块全局变量更接近真实结构，也更容易扩展到多个窗口。
 
 ---
 
@@ -568,7 +805,7 @@ class InputMode:
 <details>
 <summary>答案</summary>
 
-因为那需要真实窗口和真实输入法，CI/无显示器环境跑不了，而且结果会随输入法实现、系统版本变化。这里只测"开关状态机"，平台行为留给手工验收。测试边界的诚实声明比假装覆盖一切更有价值。
+因为那需要真实窗口和真实输入法，CI/无显示器环境跑不了，而且结果会随输入法实现、系统版本变化。这里只测“开关状态机”和 dummy 下可测的对话框事件逻辑，平台行为留给手工验收。测试边界的诚实声明比假装覆盖一切更有价值。
 
 </details>
 
@@ -577,7 +814,7 @@ class InputMode:
 <details>
 <summary>答案</summary>
 
-`_text_input_active` 是模块级全局变量，测试共享同一个进程。如果某个测试把它设成 `True` 后失败、没复位，下一个测试就会在脏状态下开始，导致顺序依赖。`tearDown` 在每个测试后复位，保证隔离。
+`_text_input_active` 是模块级全局变量，测试共享同一个进程。如果某个测试把它设成 `True` 后失败、没复位，下一个测试就会在脏状态下开始，导致顺序依赖。`tearDown` 在每个测试后复位，保证隔离。`DialogueInputTests.tearDown` 还会 `self.box.close()`，保证对话框状态也还原。
 
 </details>
 
@@ -595,7 +832,7 @@ dummy 驱动没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime
 <details>
 <summary>答案</summary>
 
-输入框打开时，窗口重新获得焦点会触发 `WINDOWFOCUSGAINED` → `detach_ime()`，输入法被摘掉，玩家打不出中文。`test_focus_event_does_not_detach_while_typing` 会失败（`detach_ime()` 返回 `True`，状态也可能被改）。
+输入框打开时，窗口重新获得焦点会触发 `WINDOWFOCUSGAINED` → `detach_ime()`，输入法被摘掉，玩家打不出中文。`test_focus_event_does_not_detach_while_typing` 会失败（`detach_ime()` 返回 `False` 的断言不成立）。
 
 </details>
 
@@ -604,7 +841,43 @@ dummy 驱动没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime
 <details>
 <summary>答案</summary>
 
-为了让测试不依赖上一个测试留下的状态。先显式把状态设成 `False`，再开始"开 → 关"的验证，测试单独跑和整组跑结果一致。这是"测试自己准备前提"的原则。
+为了让测试不依赖上一个测试留下的状态。先显式把状态设成 `False`，再开始“开 → 关”的验证，测试单独跑和整组跑结果一致。这是“测试自己准备前提”的原则。
+
+</details>
+
+**Q6.** `DialogueInputTests` 的 `setUpClass` 为什么要先判断 `pygame.display.get_surface() is None`？
+
+<details>
+<summary>答案</summary>
+
+`DialogueBox` 构造时会加载字体并调用 `convert_alpha()`，这要求已经有显示 Surface。单独运行 `DialogueInputTests` 时，前面的 `InputSwitchTests` 还没建过 display surface，所以这里要补建一个 64×64 的窗口；如果整份文件一起跑，`InputSwitchTests` 已经建过了，就复用现有的。这样两条运行方式都能工作。
+
+</details>
+
+**Q7.** 为什么 `TEXTEDITING` 拼写期间，`Backspace` 和 `Enter` 都不能作用到 `input_text` 上？
+
+<details>
+<summary>答案</summary>
+
+`TEXTEDITING` 是输入法正在拼写、还没有上屏的拼音，玩家可能用 Backspace 修改拼音、用 Enter 选择候选词。这些键首先由输入法处理；如果游戏同时把 `input_text` 的最后一个字删掉，或者把还没选词的半成品发出去，就会出错。所以 `_handle_input_key` 在 `composition` 非空时直接忽略 Backspace/Enter；Esc 也先清空拼写，再按一次才退出输入框。等输入法发来 `TEXTINPUT`，才说明文字已经上屏，此时 `_append_text` 清空 `composition` 并追加文字。
+
+</details>
+
+**Q8.** `test_world_routes_free_text_to_reply_handler` 把 `world._start_reply` 换成了 lambda，这样测试证明了什么、没证明什么？
+
+<details>
+<summary>答案</summary>
+
+证明了：对话框打开后，`World.handle_event` 把普通 `KEYDOWN`（Enter 打开输入框、Enter 提交）和 `TEXTINPUT` 都转发给了 `DialogueBox`，并且收到动作 `("say", text)` 后把 `text` 送进了 `_start_reply`；提交后输入法和输入状态都已复位。没证明：`_start_reply` 真的启动线程、调用引擎、显示回复——那是 `world.py` 和 `dialogue_engine.py` 测试/示例程序的职责。用替身隔离掉“下游”，正是接线测试的常用手法。
+
+</details>
+
+**Q9.** 为什么 `test_input_length_newlines_and_empty_submit` 中 `MAX_INPUT_CHARS + 10` 个字发进去，长度刚好是 `MAX_INPUT_CHARS`，而不是 `MAX_INPUT_CHARS + 10`？
+
+<details>
+<summary>答案</summary>
+
+`_append_text` 在追加每个字符前检查 `len(self.state.input_text) >= MAX_INPUT_CHARS`，达到上限就 `break`，所以后续字符根本不会被加入。测试先发了一段 `TEXTINPUT` 长字符串（pygame 允许一个事件带多个字符），游戏逐字处理，到第 80 个就停。80 是 `game/ui.py` 里的常量，测试从那里导入而不是写死数字，所以以后改上限测试会跟着变。
 
 </details>
 
@@ -614,33 +887,51 @@ dummy 驱动没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime
 
 ```text
 tests/test_input.py 的职责：
-  只测输入法开关的状态机，不测 Win32 是否真的生效
+  InputSwitchTests：只测输入法开关状态机，不测 Win32 是否真的生效
+  DialogueInputTests：测 DialogueBox 自由输入框的收字/拼写/提交/取消/上限/绘制，以及 World 事件路由
 
 两个状态：
   _text_input_active = False   普通游玩，detach 允许
   _text_input_active = True    输入框打开，detach 必须 no-op
 
-四个用例：
+InputSwitchTests 四个用例：
   prepare_input()        → False
   enable → disable       → True → False
   enable + detach_ime()  → detach 返回 False，状态仍 True
   place_ime_window(Rect) → 不抛异常
 
+DialogueInputTests 八个用例：
+  T 打开 + TEXTINPUT + Enter → ("say", text)，输入法关闭
+  Enter 也能打开
+  拼写中 Backspace/Enter 不生效；Esc 先清拼写/退输入框，再一次才关对话
+  空/空白不发送；换行过滤；80 字上限
+  截断后的内容可提交
+  打字机未完按 T 先补全，再按一次才打开
+  60 字 + composition 绘制不崩
+  World 把 TEXTINPUT + Enter 路由到 _start_reply
+
+常量：
+  MAX_INPUT_CHARS = 80（从 game/ui.py 导入，不要写死 80）
+
 环境：
   SDL_VIDEODRIVER=dummy 必须在 import pygame 前
-  pygame.init() + set_mode(64,64) 让文本输入 API 可用
+  pygame.init() + set_mode(64,64) 让字体 convert_alpha 和文本输入 API 可用
 
 隔离：
   tearDown → disable_ime()  每个测试后复位全局标志
+  DialogueInputTests.tearDown → box.close() + disable_ime()
 
 跑：
   .\.venv\Scripts\python -m unittest tests.test_input -v
+  .\.venv\Scripts\python -m unittest tests.test_input.DialogueInputTests -v
 
 坑：
   - 测试顺序依赖（全局标志）
   - dummy 下断言 detach 返回 True
   - 忘记 try/finally / tearDown
   - 直接改 _text_input_active 准备状态
+  - 没建 display surface 就构造 DialogueBox
+  - 用 TEXTEDITING 当上屏文字测试
 ```
 
 ---

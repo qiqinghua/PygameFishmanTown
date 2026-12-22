@@ -30,7 +30,7 @@
 主线程（pygame 60 FPS）
   │  玩家按 1/2/3
   ▼
-world._start_reply()                      game/world.py:140
+world._start_reply()                      game/world.py:150
   │  dialogue_box.set_pending(...)
   │  threading.Thread(target=worker).start()
   ▼
@@ -50,7 +50,7 @@ world._start_reply()                      game/world.py:140
 └───────────────────────┬──────────────────────────┘
                         │ queue.Queue.put(...)
                         ▼
-主线程下一帧 world._drain_replies()      game/world.py:197
+主线程下一帧 world._drain_replies()      game/world.py:210
   │
   ▼
 DialogueBox.set_reply(text, via_api, reason)
@@ -78,7 +78,7 @@ DialogueBox.set_reply(text, via_api, reason)
 - 后台线程慢慢等 HTTP；
 - 结果通过 `queue.Queue` 交回主线程。
 
-`game/world.py:162` 用的是 `threading.Thread(..., daemon=True)`。`daemon=True` 的意思是"关窗口时别拦着进程退出"，不是"这个线程更安全"。
+`game/world.py:175` 用的是 `threading.Thread(..., daemon=True)`。`daemon=True` 的意思是"关窗口时别拦着进程退出"，不是"这个线程更安全"。
 
 ### 2.2 `Lock` 保护的是"一段事务"
 
@@ -236,7 +236,7 @@ if not characters:
     raise ValueError("至少需要一个角色")
 ```
 
-`characters` 标注是 `Sequence`，实际传进来的可能是 list，也可能是 `dict.values()`（`world.py:48` 传的就是 `self.characters.values()`）。空序列会让后面所有逻辑没有意义，所以在入口就拒绝。
+`characters` 标注是 `Sequence`，实际传进来的可能是 list，也可能是 `dict.values()`（`world.py:49` 传的就是 `self.characters.values()`）。空序列会让后面所有逻辑没有意义，所以在入口就拒绝。
 
 ```python
 self.characters = {character.id: character for character in characters}
@@ -491,7 +491,7 @@ def _api_allowed(self, character: Character) -> tuple[bool, str]:
     return True, "api"
 ```
 
-| reason | 触发条件 | UI 文案（`game/ui.py:321`） |
+| reason | 触发条件 | UI 文案（`game/ui.py:476`） |
 | --- | --- | --- |
 | `offline-forced` | `FISHERMAN_OFFLINE` / `DEEPSEEK_OFFLINE` / 显式参数 | 已强制离线，本次用本地模板 |
 | `no-api-key` | 没有 key | 没有 API Key，本次用本地模板 |
@@ -690,7 +690,7 @@ t=5.00   仍然 min-interval（因为 t=0 已经记账）
 reply = self.engine.say(character, "你好")
 ```
 
-窗口会卡住，最长 `timeout_seconds`（默认 20 秒）。Windows 可能把窗口标成"未响应"，玩家以为游戏死了。正确做法是 `world.py:153-162` 的 worker 线程 + queue。
+窗口会卡住，最长 `timeout_seconds`（默认 20 秒）。Windows 可能把窗口标成"未响应"，玩家以为游戏死了。正确做法是 `world.py:166-175` 的 worker 线程 + queue。
 
 判断方法：如果每次按选项后画面完全静止、连"思考中…"的三个点都不动，八成是主线程被阻塞了。
 
@@ -799,12 +799,12 @@ reply = self.engine.say(character, "你好")
 | 我 import | `llm.py` | `ChatFn` / `DeepSeekConfig` / `Event` / `build_messages` / `clean_text` / `deepseek_chat` / `event_to_jsonl` / `greeting_line` / `make_event` / `offline_reply` |
 | 我 import | `settings.py` | 只取 `API_STATE_FILE` / `DIALOGUE_LOG` / `HISTORY_LIMIT` |
 | 我 import | `characters/model.py` | 只用类型 `Character` |
-| 创建我 | `game/world.py:48` | `DialogueEngine(self.characters.values())`，全默认 |
-| 调用我 | `game/world.py:155` | 在 `worker()` 后台线程里 `say()` |
-| 读我的结果 | `game/world.py:197-224` | 从 queue 取 `Reply`，转给对话框 |
-| 读我的状态 | `game/ui.py:375-387` | `api_enabled` / `status_text` / `last_reason` |
-| 读我的历史 | `game/world.py:280` | `engine.recent(40)` 给历史记录层 |
-| 读我的原因 | `game/ui.py:522-532` | 把 reason 翻译成中文 |
+| 创建我 | `game/world.py:49` | `DialogueEngine(self.characters.values())`，全默认 |
+| 调用我 | `game/world.py:168` | 在 `worker()` 后台线程里 `say()` |
+| 读我的结果 | `game/world.py:210-237` | 从 queue 取 `Reply`，转给对话框 |
+| 读我的状态 | `game/ui.py:616-628` | `api_enabled` / `status_text` / `last_reason` |
+| 读我的历史 | `game/world.py:293` | `engine.recent(40)` 给历史记录层 |
+| 读我的原因 | `game/ui.py:763-773` | 把 reason 翻译成中文 |
 | 测试我 | `tests/test_dialogue.py` | 临时路径 + 假 chat_fn + 固定 clock |
 
 **接口契约（改之前先看这张表）：**
@@ -817,7 +817,7 @@ reply = self.engine.say(character, "你好")
 | 路径 | `logs/dialogue.jsonl`、`.cache/api_state.json` | 历史/冷却丢失 |
 | 线程 | `say()` 只在后台线程调用 | 窗口卡死 |
 
-`main.py:107` 还会在启动时打印 `world.engine.status_text`，所以控制台第一行就能确认当前后端。
+`main.py:110` 还会在启动时打印 `world.engine.status_text`，所以控制台第一行就能确认当前后端。
 
 ---
 
@@ -827,8 +827,8 @@ reply = self.engine.say(character, "你好")
 
 三个地方，从近到远：
 
-1. **对话框底部小字**（`game/ui.py:319-331`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
-2. **右上角 HUD**（`game/ui.py:368-387`）：`status_text` + `最近：...`。
+1. **对话框底部小字**（`game/ui.py:475-490`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
+2. **右上角 HUD**（`game/ui.py:609-628`）：`status_text` + `最近：...`。
 3. **控制台**：启动时打印后端；API 失败时打印 `[warn] DeepSeek 失败，改用本地模板：...`。
 
 ### 看日志尾部

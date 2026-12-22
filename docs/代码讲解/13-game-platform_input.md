@@ -1,6 +1,6 @@
-# `game/platform_input.py`：把中文输入法从游戏窗口上摘下来
+# `game/platform_input.py`：把中文输入法从游戏窗口上摘下来，打字时再挂回去
 
-> 文件位置：`game/platform_input.py` · 165 行 · 难度：★★★☆☆
+> 文件位置：`game/platform_input.py` · 169 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`01-main.md`](01-main.md)（启动顺序、事件循环）。第 12 篇 [`12-game-world.md`](12-game-world.md) 可以稍后再看，本篇不依赖它。
 >
@@ -8,13 +8,14 @@
 > - 为什么 "WASD 全没反应，但 F3 还能用" 这条线索能指向输入法，而不是死机？
 > - `stop_text_input()` 和 `ImmAssociateContext()` 各管什么？为什么两层都要？
 > - 为什么窗口重新获得焦点时要再摘一次输入法？
-> - 以后要做中文输入框，`enable_ime()` / `disable_ime()` 应该在哪调用，WASD 又该怎么处理？
+> - 自由输入框打开时，`enable_ime()` / `disable_ime()` / `place_ime_window()` 分别在哪调用，WASD 又该怎么处理？
+> - `SDL_IME_SHOW_UI=1` 和 `SDL_IME_SHOW_UI=0` 有什么区别？
 
 ---
 
 ## 0. 一句话定位
 
-**`platform_input.py` 是一个平台适配层：玩游戏时确保 Windows 中文输入法不会截走键盘事件；将来需要打字时，又能把输入法安全地还回这个窗口。**
+**`platform_input.py` 是一个平台适配层：玩游戏时确保 Windows 中文输入法不会截走键盘事件；打开对话框自由输入框时，又能把输入法安全地还回这个窗口，退出输入框后再摘掉。**
 
 它不处理按键逻辑，不判断"按 W 该往哪走"，也不碰游戏循环。它只做一件事：**管理"这个窗口现在要不要接收文本输入"这个开关**。
 
@@ -38,18 +39,22 @@ main.py
   ├─ World()                              （游戏对象，不直接管输入法）
   │
   └─ while running:
-       ├─ WINDOWFOCUSGAINED ─────────────► detach_ime()   （切回来再摘一次）
-       ├─ world.handle_event(event) ─────► 只有键没被输入法吃掉，这里才收得到
+       ├─ WINDOWFOCUSGAINED ─────────────► detach_ime()   （切回来再摘一次；输入中自动 no-op）
+       ├─ world.handle_event(event) ─────► 对话框打开时所有事件交给 DialogueBox
        └─ world.update(dt, keys)
 
-将来如果有输入框：
-  打开输入框 ────────────────────────────► enable_ime()
-                                            ├─ pygame.key.start_text_input()
-                                            └─ imm32.ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)
-  关闭输入框 ────────────────────────────► disable_ime()
+对话框里按 T / Enter 打开自由输入框（DialogueBox.open_input）：
+  1. place_ime_window(input_rect) ──────► pygame.key.set_text_input_rect(rect)
+  2. enable_ime() ──────────────────────► pygame.key.start_text_input()
+                                          └─ imm32.ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)
+  3. place_ime_window(input_rect) ──────► 开始文本输入后再补一次位置
+
+发送 / 取消 / 关闭对话框（DialogueBox._end_input）：
+  disable_ime() ────────────────────────► pygame.key.stop_text_input()
+                                          └─ detach_ime()
 ```
 
-一句话概括数据流：**窗口创建 → 摘输入法 → 主循环收键；窗口重新聚焦 → 再摘一次；需要打字 → 临时还回去。**
+一句话概括数据流：**窗口创建 → 摘输入法 → 主循环收键；窗口重新聚焦 → 再摘一次；需要打字 → 临时还回去；退出输入框 → 再摘掉。**
 
 ---
 
@@ -107,7 +112,7 @@ imm32.ImmAssociateContext(hwnd, None)   # 真正调用
 
 `pygame.WINDOWFOCUSGAINED` 表示"窗口重新获得了键盘焦点"——你 Alt+Tab 切走再切回来时会触发。
 
-为什么它重要？因为 **SDL / Windows 可能在窗口重新激活时把输入法上下文又挂回去**。如果只在启动时摘一次，切出去喝口水再回来，`WASD` 又死了。所以 `main.py:124-125` 在每次焦点事件里再调一次 `detach_ime()`。
+为什么它重要？因为 **SDL / Windows 可能在窗口重新激活时把输入法上下文又挂回去**。如果只在启动时摘一次，切出去喝口水再回来，`WASD` 又死了。所以 `main.py:127-128` 在每次焦点事件里再调一次 `detach_ime()`。如果此刻正在自由输入，`_text_input_active` 为真，`detach_ime()` 会直接返回 `False`，输入法不会被误摘。
 
 ### 2.6 平台守卫
 
@@ -128,24 +133,23 @@ if sys.platform != "win32" or _text_input_active:
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–42 | 模块 docstring | 把 bug 报告、根因、方案、未来输入框写法都写在了文件开头 |
-| 44–48 | import | `sys` + `pygame`，`ctypes` 延迟到函数内部再导入 |
-| 50–52 | `IACE_DEFAULT` | `ImmAssociateContextEx` 恢复默认上下文用的常量 `0x0010` |
-| 54–56 | `_text_input_active` | 模块级状态：当前是不是"正在用输入框" |
-| 59–64 | `_get_hwnd()` | 从 pygame 拿 Windows 窗口句柄，失败返回 `None` |
-| 67–97 | `detach_ime()` | 把输入法从窗口上摘下来；输入中则 no-op |
-| 100–136 | `enable_ime()` | 打开输入框时：开 SDL 文本输入 + 挂回输入法 |
-| 139–149 | `disable_ime()` | 关闭输入框时：关 SDL 文本输入 + 摘掉输入法 |
-| 152–157 | `place_ime_window()` | 把候选框放到输入框附近 |
-| 160–165 | `prepare_input()` | 启动入口，等价于 `disable_ime()` |
+| 1–45 | 模块 docstring | bug 报告、根因、平时做法、自由输入框怎么按需开关输入法 |
+| 47–51 | import | `sys` + `pygame`，`ctypes` 延迟到函数内部再导入 |
+| 53–59 | 常量与状态 | `IACE_DEFAULT = 0x0010`；`_text_input_active` 表示是否在输入 |
+| 62–68 | `_get_hwnd()` | 从 pygame 拿 Windows 窗口句柄，失败返回 `None` |
+| 71–101 | `detach_ime()` | 把输入法从窗口上摘下来；输入中则 no-op |
+| 104–140 | `enable_ime()` | 打开输入框时：开 SDL 文本输入 + 挂回输入法 |
+| 143–153 | `disable_ime()` | 关闭输入框时：关 SDL 文本输入 + 摘掉输入法 |
+| 156–161 | `place_ime_window()` | 把候选框放到输入框附近 |
+| 164–169 | `prepare_input()` | 启动入口，等价于 `disable_ime()` |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–42 行：文件开头的 docstring 就是一份 bug 报告
+### 4.1 第 1–45 行：文件开头的 docstring 就是一份 bug 报告
 
-这段字符串不是普通注释，而是模块的 `__doc__`。它按"症状 → 原因 → 当前做法 → 以后怎么做"组织，信息密度很高：
+这段字符串不是普通注释，而是模块的 `__doc__`。它按"症状 → 原因 → 当前做法 → 自由输入框怎么开关输入法"组织，信息密度很高：
 
 ```
 症状
@@ -156,6 +160,8 @@ if sys.platform != "win32" or _text_input_active:
 - 按第一次 Esc 只是取消输入法，按第二次 Esc 才真的退出游戏；
 - 按 F3 这类功能键却有时能用（输入法通常不拦截功能键）。
 ```
+
+后半段还写明了自由输入框的调用顺序：打开时 `place_ime_window → enable_ime → place_ime_window`，事件循环里消费 `TEXTINPUT` / `TEXTEDITING`，发送、取消或关闭时 `disable_ime()`；并提醒 `SDL_IME_SHOW_UI=1` 必须在 pygame 初始化前设置。
 
 这段值得反复读，因为它把"用户看到的现象"翻译成了"程序内部的事件流向"：
 
@@ -184,9 +190,9 @@ if sys.platform != "win32" or _text_input_active:
 
 同样的道理，第一次 `Esc` 只取消候选、第二次才退出，也说明"游戏收到的事件"和"你按下的键"之间隔了一层输入法。
 
-`main.py:37` 的 `SDL_IME_SHOW_UI=0` 只是**不显示候选框**，让画面干净一点；它并不会阻止输入法截键。这就是为什么还需要本篇的代码。
+`main.py:40` 的 `SDL_IME_SHOW_UI=1` 是另一回事：SDL 文档里这个提示的默认值是 `"0"`（不显示原生候选框），只控制**候选框 UI 显不显示**，并不会阻止输入法截键。现在游戏需要能打中文，所以在初始化前把它设成 `"1"`；平时输入法已经从窗口摘掉，所以不会乱弹候选框，只有自由输入框打开、`enable_ime()` 把输入法挂回来时才会看到系统候选框。阻止输入法截键靠的仍然是本篇下面两层（SDL 文本输入开关 + Win32 IME 关联）。
 
-### 4.3 第 44–56 行：导入、常量和唯一的状态
+### 4.3 第 47–59 行：导入、常量和唯一的状态
 
 ```python
 from __future__ import annotations
@@ -206,9 +212,9 @@ _text_input_active = False
 2. `IACE_DEFAULT = 0x0010` 是 Win32 文档里的常量，表示"恢复窗口的默认输入法上下文"。用十六进制写，方便和文档对照。
 3. `_text_input_active` 是**模块级全局变量**。整个进程只有一个值，所有函数共享。它记录的不是"输入法有没有真的挂上"，而是"游戏逻辑上是不是处于输入框打开状态"。
 
-这个全局变量很小，但它是整个状态机的核心。`tests/test_input.py` 测的也正是它。
+这个全局变量很小，但它是整个状态机的核心。`tests/test_input.py` 里的 `InputSwitchTests` 测的也正是它，后面的 `DialogueInputTests` 再验证 `DialogueBox` 是否在正确的时机调用 `enable_ime()` / `disable_ime()`。
 
-### 4.4 第 59–64 行：拿窗口句柄，失败也不抛异常
+### 4.4 第 62–68 行：拿窗口句柄，失败也不抛异常
 
 ```python
 def _get_hwnd():
@@ -229,7 +235,7 @@ def _get_hwnd():
 
 注意 `.get("window")` 用的是 `get` 而不是 `["window"]`：键不存在时返回 `None`，不会抛 `KeyError`。
 
-### 4.5 第 67–97 行：`detach_ime()`——把输入法摘下来
+### 4.5 第 71–101 行：`detach_ime()`——把输入法摘下来
 
 ```python
 def detach_ime() -> bool:
@@ -261,7 +267,7 @@ def detach_ime() -> bool:
 - `sys.platform != "win32"`：不是 Windows，直接跳过；
 - `_text_input_active`：当前正在用输入框，**不能摘**，否则玩家打不出中文。
 
-第二条件非常重要。窗口重新获得焦点时，`main.py` 会无条件调用 `detach_ime()`；如果正好输入框开着，这一调用必须是空操作。这就是"输入中 detach 必须 no-op"的由来。
+第二条件非常重要。窗口重新获得焦点时，`main.py` 会无条件调用 `detach_ime()`；如果正好输入框开着，这一调用必须是空操作。这就是"输入中 detach 必须 no-op"的由来。自由输入框打开时，`DialogueBox.open_input()` 会调用 `enable_ime()` 把 `_text_input_active` 设成 `True`，正好享受这层保护。
 
 **② 懒加载 `ctypes`**
 
@@ -300,7 +306,7 @@ except Exception as exc:
 
 **⑦ 返回 `True` 的含义**
 
-`True` 只表示"Win32 调用真的执行了"，**不保证输入法一定被摘掉**（不同输入法实现可能有差异）。`main.py:108-111` 用它来决定打印哪一行启动提示：
+`True` 只表示"Win32 调用真的执行了"，**不保证输入法一定被摘掉**（不同输入法实现可能有差异）。`main.py:111-114` 用它来决定打印哪一行启动提示：
 
 ```python
 if ime_detached:
@@ -309,7 +315,7 @@ elif sys.platform == "win32":
     print("输入法：未能自动分离；按键无反应时请按 Shift 切到英文输入")
 ```
 
-### 4.6 第 100–136 行：`enable_ime()`——把输入法还回来
+### 4.6 第 104–140 行：`enable_ime()`——把输入法还回来
 
 ```python
 def enable_ime() -> bool:
@@ -363,7 +369,7 @@ def enable_ime() -> bool:
 3. **用的是 `ImmAssociateContextEx(..., IACE_DEFAULT)`，不是 `ImmAssociateContext(hwnd, 某个保存的句柄)`。** 后者需要提前保存原上下文，代码更复杂；`IACE_DEFAULT` 让系统恢复默认上下文，足够本作用。
 4. `restype = wintypes.BOOL`：这个 API 返回成功/失败，不是句柄。
 
-### 4.7 第 139–149 行：`disable_ime()`——顺序就是逻辑
+### 4.7 第 143–153 行：`disable_ime()`——顺序就是逻辑
 
 ```python
 def disable_ime() -> bool:
@@ -393,7 +399,7 @@ _text_input_active = False
 
 最后 `detach_ime()` 的返回值被原样返回，所以 `disable_ime()` / `prepare_input()` 的布尔值含义和 `detach_ime()` 一致：**是否真的执行了 Win32 摘除**。
 
-### 4.8 第 152–157 行：`place_ime_window()`——候选框别跑到屏幕左上角
+### 4.8 第 156–161 行：`place_ime_window()`——候选框别跑到屏幕左上角
 
 ```python
 def place_ime_window(rect: pygame.Rect) -> None:
@@ -408,9 +414,9 @@ def place_ime_window(rect: pygame.Rect) -> None:
 
 它只是**提示**，不是强制。不同输入法、不同 DPI 缩放下位置可能仍有偏差。失败也完全不影响游戏，所以整段吞掉异常。
 
-当前项目没有输入框，这个函数暂时没有调用者；它是为将来的"输入一句话问 NPC"预留的。
+现在它由 `DialogueBox.open_input()` 调用。调用顺序是先 `place_ime_window(self.input_rect())`，再 `enable_ime()`，再补一次 `place_ime_window(self.input_rect())`：SDL 文档建议先设置文本输入矩形再开启文本输入，而有些平台要等文本输入开启后才接受位置，所以干脆前后各设一次。`input_rect()` 返回输入框文字区域的屏幕矩形（`panel.x + 34, panel.bottom - 106, panel.width - 68, 28`），候选框就会贴近输入框，而不是跑到屏幕左上角。
 
-### 4.9 第 160–165 行：`prepare_input()`——启动时的一行封装
+### 4.9 第 164–169 行：`prepare_input()`——启动时的一行封装
 
 ```python
 def prepare_input() -> bool:
@@ -424,7 +430,7 @@ def prepare_input() -> bool:
 
 实现上完全一样。这种"薄封装"在平台适配层很常见：给不同场景一个更准确的名字，同时保留唯一的实现。
 
-`main.py:90` 保存返回值，只用于启动日志，不影响后续流程。
+`main.py:93` 保存返回值，只用于启动日志，不影响后续流程。
 
 ### 4.10 四个常见坑
 
@@ -438,7 +444,7 @@ def prepare_input() -> bool:
 
 **坑 3：窗口重新聚焦后忘记再摘。**
 
-Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOWFOCUSGAINED` 分支就是补这一刀。如果你以后自己重写主循环，别忘了它。
+Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:127-128` 的 `WINDOWFOCUSGAINED` 分支就是补这一刀。如果你以后自己重写主循环，别忘了它。输入框打开时这一刀会被 `_text_input_active` 自动挡掉。
 
 **坑 4：在 Mac/Linux 上强行调 `imm32`。**
 
@@ -479,7 +485,7 @@ Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOW
 | 返回 | Windows 上成功挂回输入法返回 `True`；非 Windows、无句柄、异常返回 `False` |
 | 副作用 | 设置 `_text_input_active = True`；调 `start_text_input()`；可能打印警告 |
 | 边界 | 即使返回 `False`，SDL 文本输入可能已经打开 |
-| 谁调用 | 将来打开输入框时（当前只有测试调用） |
+| 谁调用 | `DialogueBox.open_input()`（自由输入框打开时）；`tests/test_input.py` |
 
 ### `disable_ime() -> bool`
 
@@ -489,7 +495,7 @@ Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOW
 | 返回 | 同 `detach_ime()` |
 | 副作用 | 设置 `_text_input_active = False`；调 `stop_text_input()`；摘输入法 |
 | 关键点 | **必须先清标志，再 `detach_ime()`** |
-| 谁调用 | `prepare_input()`、输入框关闭时、`tests/test_input.py` 的 `tearDown` |
+| 谁调用 | `prepare_input()`、`DialogueBox._end_input()`（发送/取消/关闭对话框）、`tests/test_input.py` 的 `tearDown` |
 
 ### `place_ime_window(rect) -> None`
 
@@ -499,7 +505,7 @@ Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOW
 | 输出 | 无 |
 | 副作用 | 调 `set_text_input_rect`，失败静默 |
 | 边界 | dummy 驱动下没有实际意义，但不能抛异常 |
-| 谁调用 | 将来输入框布局完成后 |
+| 谁调用 | `DialogueBox.open_input()`（打开输入框时前后各调一次） |
 
 ### `prepare_input() -> bool`
 
@@ -518,76 +524,93 @@ Alt+Tab 回来，SDL 可能把输入法挂回去。`main.py:124-125` 的 `WINDOW
 
 | 位置 | 代码 | 作用 |
 | --- | --- | --- |
-| `main.py:37` | `SDL_IME_SHOW_UI=0` | 不显示候选框；**不能**阻止输入法截键 |
-| `main.py:87` | `set_mode()` | 创建窗口，之后才有 `HWND` |
-| `main.py:90` | `prepare_input()` | 启动时摘输入法，保存返回值 |
-| `main.py:108-111` | 启动日志 | 根据返回值提示用户 |
-| `main.py:124-125` | `WINDOWFOCUSGAINED` | 切回窗口时再摘一次 |
+| `main.py:40` | `SDL_IME_SHOW_UI=1` | 允许显示系统候选框（默认 `"0"` 会隐藏）；**不能**阻止输入法截键 |
+| `main.py:90` | `set_mode()` | 创建窗口，之后才有 `HWND` |
+| `main.py:93` | `prepare_input()` | 启动时摘输入法，保存返回值 |
+| `main.py:111-114` | 启动日志 | 根据返回值提示用户；启动提示里也列出了 `T/Enter 自由输入` |
+| `main.py:127-128` | `WINDOWFOCUSGAINED` | 切回窗口时再摘一次（输入中自动 no-op） |
 
-`main.py` 是唯一调用 `detach_ime()` 和 `prepare_input()` 的地方。`platform_input` 不知道 `World` 的存在，也不知道游戏规则。
+`main.py` 是唯一调用 `detach_ime()` 和 `prepare_input()` 的地方；打开/关闭自由输入框时，调用 `enable_ime()` / `disable_ime()` / `place_ime_window()` 的是 `game/ui.py` 的 `DialogueBox`。`platform_input` 不知道 `World` 或 `DialogueBox` 的存在，也不知道游戏规则。
 
-### 6.2 和 `game/world.py`
+### 6.2 和 `game/ui.py`、`game/world.py`
 
-`world.py` **不直接导入** `platform_input`。它只是在 `handle_event` 里正常处理 `KEYDOWN`：
+`world.py` **不直接导入** `platform_input`。它在 `handle_event` 里，当对话框可见时把所有事件交给 `DialogueBox.handle_event`：
 
 ```python
-if event.key == pygame.K_ESCAPE:
-    return "quit"
-if event.key == pygame.K_F3:
-    self.debug = not self.debug
+if self.dialogue_box.visible:
+    action = self.dialogue_box.handle_event(event)
+    ...
 ```
+
+`game/ui.py` 才是真正持有输入法开关的地方：
+
+- 按 `T` / `Enter` → `open_input()` → `place_ime_window()` → `enable_ime()` → 再 `place_ime_window()`；
+- 输入模式下 `TEXTINPUT` 交给 `_append_text()`，`TEXTEDITING` 交给 `_set_composition()`；
+- `Enter` 提交或 `Esc` 取消 → `_end_input()` → `disable_ime()`；
+- `set_pending()` / `open()` / `close()` 也会调用 `_end_input()`，保证离开输入状态时输入法一定被摘掉；
+- 输入模式下 `handle_key` 只处理 `Esc` / `Enter` / `Backspace`，其余按键留给输入法，不会被当成选项或移动。
 
 如果输入法把 `Esc` 吃掉了，`world.handle_event` 根本收不到这个事件。**这就是"输入法问题"和"游戏逻辑问题"的分界线**：`world.py` 不需要为输入法写任何特殊分支。
 
 ### 6.3 和 `tests/test_input.py`
 
-测试只验证状态机，不验证 Win32 是否真的生效：
+测试分两层，但都不验证 Win32 是否真的生效：
 
-- `prepare_input()` 后 `_text_input_active is False`；
-- `enable_ime()` → `True`，`disable_ime()` → `False`；
-- 输入中 `detach_ime()` 必须返回 `False` 且不改状态；
-- `place_ime_window(Rect)` 不抛异常。
+1. `InputSwitchTests` 测 `platform_input` 状态机：
+   - `prepare_input()` 后 `_text_input_active is False`；
+   - `enable_ime()` → `True`，`disable_ime()` → `False`；
+   - 输入中 `detach_ime()` 必须返回 `False` 且不改状态；
+   - `place_ime_window(Rect)` 不抛异常。
+2. `DialogueInputTests` 用 `DialogueBox` / `World` 测自由输入接线：
+   - 按 `T` 打开输入框后 `enable_ime()` 生效，`TEXTINPUT` 累积文字，`Enter` 返回 `("say", text)` 且 `disable_ime()` 生效；
+   - `TEXTEDITING` 拼写期间 `Backspace` / `Enter` 不误删、不发送；`Esc` 先取消拼写再退出输入框；
+   - 草稿过滤换行并限制 80 字；打完字前按 `T` 先补全、不打开输入框；
+   - `World.handle_event` 把 `TEXTINPUT` + `Enter` 路由到 `_start_reply()`。
 
-原因在 `tests/test_input.py:3-4` 写得很清楚：真实窗口在 CI 上没有，测不了 Win32；但状态机错了，玩家会遇到"该关没关"或"该开没开"两种相反的问题。
+原因在 `tests/test_input.py:3-5` 写得很清楚：真实窗口在 CI 上没有，测不了 Win32；但状态机错了，玩家会遇到"该关没关"或"该开没开"两种相反的问题。
 
 ### 6.4 和 SDL 环境变量的分工
 
 | 手段 | 管什么 | 能不能阻止字母键被吃 |
 | --- | --- | --- |
-| `SDL_IME_SHOW_UI=0` | 候选框 UI | 不能 |
+| `SDL_IME_SHOW_UI=1`（默认 `"0"` 不显示） | 原生候选框 UI 是否允许显示 | 不能 |
 | `stop_text_input()` | SDL 文本输入事件 | 大部分情况能，但不一定管到 Win32 层 |
 | `ImmAssociateContext(hwnd, NULL)` | Windows 窗口的 IME 关联 | 能，针对本窗口 |
 
-三者不是重复，而是不同层。少任何一层，都可能在某种输入法/系统组合下漏掉。
+三者不是重复，而是不同层。少任何一层，都可能在某种输入法/系统组合下漏掉；而 `SDL_IME_SHOW_UI=1` 决定了"把输入法挂回来之后，玩家能不能看见候选框"。
 
-### 6.5 将来接输入框：一个最小接线图
+### 6.5 实际的自由输入框接线
 
-当前项目没有输入框，`enable_ime()` / `disable_ime()` / `place_ime_window()` 都没有实际调用者。真要做"输入一句话问 NPC"，可以按这个顺序接：
+当前项目已经接好了，`enable_ime()` / `disable_ime()` / `place_ime_window()` 的调用者就是 `DialogueBox`：
 
 ```python
-# 1. 打开输入框
-enable_ime()
-place_ime_window(input_rect)
+# 1. 打开输入框（DialogueBox.open_input）
+platform_input.place_ime_window(self.input_rect())
+platform_input.enable_ime()
+platform_input.place_ime_window(self.input_rect())
 
-# 2. 事件循环里
-if event.type == pygame.TEXTINPUT:
-    buffer += event.text          # 已经上屏的汉字
-elif event.type == pygame.TEXTEDITING:
-    composition = event.text      # 正在拼的拼音，只用于显示
-elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-    disable_ime()
-    close_input_box()
-    return                        # 不要让同一个 Esc 再触发退出游戏
+# 2. 事件循环里（World.handle_event -> DialogueBox.handle_event）
+if self.state.input_active:
+    if event.type == pygame.TEXTINPUT:
+        self._append_text(event.text)       # 已上屏文字，过滤控制字符 + 80 字上限
+    elif event.type == pygame.TEXTEDITING:
+        self._set_composition(event.text)   # 正在拼的拼音，只用于显示
 
-# 3. 关闭输入框
-disable_ime()
+# 3. 输入框里的编辑键（DialogueBox._handle_input_key）
+#    Esc：先清 composition，再按一次退出输入框
+#    Enter：composition 非空时不发送；否则 strip() 后返回 ("say", text)
+#    Backspace：composition 非空时不删；否则删最后一个已上屏字符
+
+# 4. 退出输入框（DialogueBox._end_input）
+if self.state.input_active:
+    platform_input.disable_ime()
 ```
 
-三个必须注意的点：
+三个必须注意的点（这套实现都已经处理）：
 
-1. **`TEXTEDITING` 是"正在输入、还没上屏"的拼音，不能直接拼进最终文本。** 只把 `TEXTINPUT` 的内容追加到 buffer；`TEXTEDITING` 用来在输入框里显示下划线候选。
-2. **输入框打开时，不要把 `WASD` 当移动。** 在 `World.update` 或 `handle_event` 的最前面判断"输入框是否打开"，打开就只走输入框逻辑，不要读 `pygame.key.get_pressed()` 移动角色。否则玩家打 `w` 会一边输入一边往前走。
-3. **`Esc` 的优先级。** 输入框打开时，第一个 `Esc` 应该关闭输入框；关闭后要 `return`，不要让它继续走到"退出游戏"的分支。
+1. **`TEXTEDITING` 是"正在输入、还没上屏"的拼音，不能直接拼进最终文本。** 只把 `TEXTINPUT` 的内容追加到 `input_text`；`TEXTEDITING` 只写进 `composition`，在输入框里用强调色显示，`TEXTINPUT` 到达时清空。
+2. **输入框打开时，不要把 `WASD` 当移动。** `World.update` 在对话可见时已经冻结玩家；`World.handle_event` 又把事件全部交给 `DialogueBox`，普通字母键在输入模式下不会触发任何选项逻辑。
+3. **`Esc` 的优先级。** 输入框打开时，第一个 `Esc` 只取消拼写或退出输入框（回到选项），不会直接走到"退出游戏"；`World.handle_event` 在对话框分支里直接 `return None`，不会继续走正常游玩分支。
 
 ---
 
@@ -600,6 +623,8 @@ disable_ime()
 | 游戏是不是还活着 | 按 `F3`。能切换红/黄/绿线框，说明主循环和焦点都正常 |
 | 切窗口后是否复发 | Alt+Tab 切走再切回，立刻按 `WASD`；如果又失灵，检查 `WINDOWFOCUSGAINED` 分支 |
 | dummy 驱动下是否安全 | `python main.py --screenshot shot.png`，应该正常出图、不崩 |
+| 自由输入框有没有打开输入法 | 在对话框按 `T` 后敲拼音，应该看到系统候选框；`Esc` 取消后 `WASD` 应立刻恢复移动 |
+| 候选框位置不对 | 看 `DialogueBox.input_rect()` 的矩形，或检查 `main.py` 是否在初始化前设了 `SDL_IME_SHOW_UI=1` |
 | 具体拿到了什么句柄 | 临时在 `_get_hwnd()` 里 `print(hwnd)`；真实窗口下应是一个非零整数 |
 | Win32 调用是否真的执行 | 临时在 `ImmAssociateContext(...)` 前后打印；注意别把 `print` 留在热路径 |
 
@@ -645,16 +670,11 @@ def text_input_active() -> bool:
     return _text_input_active
 ```
 
-然后把 `tests/test_input.py` 里的三处 `platform_input._text_input_active` 换成 `platform_input.text_input_active()`。思考：为什么返回 `bool` 而不是直接返回全局变量？因为布尔值是不可变的，调用方拿到后无法反向修改内部状态。
+然后把 `tests/test_input.py` 里读 `platform_input._text_input_active` 的断言都换成 `platform_input.text_input_active()`。思考：为什么返回 `bool` 而不是直接返回全局变量？因为布尔值是不可变的，调用方拿到后无法反向修改内部状态。
 
-### 练习 3（进阶）：做一个最小输入框，把 `enable_ime` 真正用起来
+### 练习 3（进阶）：给现有自由输入框加"输入中"光标定位
 
-不要求接入对话系统，只要求在屏幕上画一个矩形，按 `T` 打开，能输入中文，`Esc` 关闭：
-
-1. 打开时 `enable_ime()` + `place_ime_window(rect)`；
-2. 事件循环里处理 `TEXTINPUT` / `TEXTEDITING`；
-3. 输入框打开时，`WASD` 只进 buffer，不移动角色；
-4. 关闭时 `disable_ime()`，并确保这个 `Esc` 不会退出游戏。
+现有实现已经在 `DialogueBox` 里把 `enable_ime` / `disable_ime` / `place_ime_window` 用起来了。试着改 `DialogueBox.input_rect()`，让候选框跟着**光标实际位置**移动：先用 `text_font.size(...)` 算出最后一行文字的宽度，再返回以光标为中心的 `Rect`。提示：`open_input()` 只在打开输入框时调用一次 `place_ime_window`；如果想让候选框随输入更新，可以在 `_append_text()` / `_set_composition()` 里也调用它，但注意不要每次按键都重开输入法。
 
 做完后你会发现：**真正难的不是调 API，而是"什么时候该开、什么时候该关、谁来消费这个按键"这三件事。** 这也解释了为什么本篇把状态机单独抽出来测试。
 
@@ -730,6 +750,15 @@ class NullImeBackend:
 
 </details>
 
+**Q6.** SDL 的 `SDL_IME_SHOW_UI` 默认值是多少？`main.py` 现在设成多少，为什么？
+
+<details>
+<summary>答案</summary>
+
+默认是 `"0"`：SDL 不显示系统原生候选框。`main.py` 在导入 pygame / 创建窗口前设成 `"1"`，否则自由输入框打开、输入法挂回来以后，Windows 的拼音候选框不会出现。它只影响候选框是否显示，不能阻止输入法截键；防止平时 WASD 被吃靠的是 `stop_text_input()` + `ImmAssociateContext()`，以及平时把输入法摘掉、只在输入框打开时 `enable_ime()`。
+
+</details>
+
 ---
 
 ## 10. 一页速查
@@ -757,19 +786,22 @@ platform_input.py 的职责：
   place_ime_window()  候选框位置提示，失败静默
 
 焦点：
-  WINDOWFOCUSGAINED → detach_ime()  （main.py:124-125）
+  WINDOWFOCUSGAINED → detach_ime()  （main.py:127-128；输入中自动 no-op）
+
+自由输入框（DialogueBox）：
+  open_input()  → place_ime_window → enable_ime → place_ime_window
+  handle_event  → TEXTINPUT 追加 input_text；TEXTEDITING 写 composition
+  _handle_input_key → Esc(先清拼写再退出) / Enter(strip 后提交) / Backspace
+  _end_input()  → 若 input_active 则 disable_ime()，清空草稿与拼写
 
 常见坑：
   - set_mode 之前调用，拿不到 HWND
   - 以为会全局禁用输入法（只影响本窗口）
   - 切回窗口后忘记再摘
   - Mac/Linux 上强行加载 imm32
-
-将来做输入框：
-  enable_ime() → TEXTINPUT/TEXTEDITING → disable_ime()
-  输入框打开时，WASD 不能当移动
+  - 忘了在初始化前设 SDL_IME_SHOW_UI=1，候选框不显示
 ```
 
 ---
 
-上一篇：[`12-game-world.md`](12-game-world.md) · 下一篇：[`14-tests-test_map.md`](14-tests-test_map.md)——用测试保证地图不会被改坏。
+上一篇：[`12-game-world.md`](12-game-world.md) · 下一篇：[`14-tests-test_map.md`](14-tests-test_map.md)——用测试保证地图不会被改坏。（还提到了 `16-tests-test_input.md`：输入法开关与自由输入框测试。）

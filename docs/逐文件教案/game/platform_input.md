@@ -4,7 +4,7 @@
 
 ## 问题与状态
 
-中文输入法可能拦截字母和方向键。游戏平时不需要文本输入，`prepare_input()` 调用 `disable_ime()`：将模块级 `_text_input_active` 设为假，尝试 `pygame.key.stop_text_input()`，再调用 `detach_ime()`。窗口获得焦点时主循环会再次尝试分离；输入框启用期间不能分离，因此状态变量会阻止操作。玩家在对话框按 `T` / `Enter` 打开自由输入框时，`DialogueBox.open_input()` 会先 `place_ime_window()` 再 `enable_ime()`；发送、取消或关闭对话框时调用 `disable_ime()`。`main.py` 需在初始化前设置 `SDL_IME_SHOW_UI=1` 才能显示系统候选框。
+中文输入法可能拦截字母和方向键。游戏平时不需要文本输入，`prepare_input()` 调用 `disable_ime()`：将模块级 `_text_input_active` 设为假，尝试 `pygame.key.stop_text_input()`，再调用 `detach_ime()`。窗口获得焦点时主循环会再次尝试分离；输入框启用期间不能分离，因此状态变量会阻止操作。玩家在对话框按 `T` / `Enter` 打开自由输入框时，`DialogueBox.open_input()` 会先 `place_ime_window()`、再 `enable_ime()`、再补一次 `place_ime_window()` 定位候选框；发送、取消或关闭对话框时经 `_end_input()` 调用 `disable_ime()`。`main.py` 需在初始化前设置 `SDL_IME_SHOW_UI=1` 才能显示系统候选框。
 
 `enable_ime()` 将状态设真并尝试 `pygame.key.start_text_input()`；Windows 上尝试恢复默认输入法上下文。`disable_ime()` 做相反动作。`place_ime_window(rect)` 将输入候选位置交给 SDL；rect 是输入框位置和尺寸。平台相关操作失败时函数可能返回 `False`；非 Windows 上返回 `False` 不代表 SDL 文本输入一定失败。
 

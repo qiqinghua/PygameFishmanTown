@@ -101,12 +101,12 @@
 | 08 | `game/tilemap.py` | 688 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
 | 09 | `game/camera.py` | 79 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
 | 10 | `game/sprites.py` | 245 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
-| 11 | `game/ui.py` | 771 | ★★★☆☆ | HUD、对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
-| 12 | `game/world.py` | 418 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
-| 13 | `game/platform_input.py` | 168 | ★★★☆☆ | 处理中文输入法"吃键"，并按需开关输入法 | [13-game-platform_input.md](13-game-platform_input.md) |
+| 11 | `game/ui.py` | 773 | ★★★☆☆ | HUD、对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
+| 12 | `game/world.py` | 419 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
+| 13 | `game/platform_input.py` | 169 | ★★★☆☆ | 处理中文输入法"吃键"，并按需开关输入法 | [13-game-platform_input.md](13-game-platform_input.md) |
 | 14 | `tests/test_map.py` | 73 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
 | 15 | `tests/test_dialogue.py` | 106 | ★★☆☆☆ | 对话保险丝：不花冤枉钱 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
-| 16 | `tests/test_input.py` | 208 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框测试 | [16-tests-test_input.md](16-tests-test_input.md) |
+| 16 | `tests/test_input.py` | 211 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框测试 | [16-tests-test_input.md](16-tests-test_input.md) |
 | 17 | `characters/__init__.py`<br>`game/__init__.py` | 各 1 | ★☆☆☆☆ | 为什么这里只有一行 | [17-package-init.md](17-package-init.md) |
 
 > 行数以写作时的 `main` 分支为准。代码改动后行号可能偏移，但章节标题和函数名不变，仍然能对上。

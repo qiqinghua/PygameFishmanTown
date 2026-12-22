@@ -3,7 +3,7 @@
 pygame 没有现成的 UI 控件，所以这里手写三种界面：
 
 1. HUD：左上角镇名/地点，右上角 API 状态，底部操作提示。
-2. DialogueBox：底部对话框，带打字机效果、编号选项、思考中动画。
+2. DialogueBox：底部对话框，带打字机效果、编号选项、自由输入框、思考中动画。
 3. HistoryOverlay：按 H 打开，翻看最近的对话日志。
 
 学习提示
@@ -12,6 +12,8 @@ pygame 没有现成的 UI 控件，所以这里手写三种界面：
 - 中文换行不能按空格切，要按"字符"逐个测量宽度，见 `wrap_text()`。
 - 半透明面板要先建一个 SRCALPHA Surface，再往上画，最后 blit；
   直接在主屏幕上画 alpha 颜色是不会生效的。
+- 自由输入框的输入法按需开关：打开输入框时 `enable_ime()`，退出时
+  `disable_ime()`；上屏文字来自 TEXTINPUT，正在拼的拼音来自 TEXTEDITING。
 """
 
 from __future__ import annotations

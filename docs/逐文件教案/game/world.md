@@ -10,7 +10,7 @@
 
 ## 后台回复
 
-选项对应 `PLAYER_LINES`。`_start_reply(player_text)` 同时服务固定选项和自由输入（`DialogueBox` 返回 `"say"` 动作时传入玩家输入的文字）：先设置 pending 状态，再创建 `Thread(target=worker, daemon=True, name=...)`：target 是无参函数；daemon 线程不会阻止进程退出。worker 调用同步的 `engine.say`，把 `(npc_id, reply, error)` 放进 `queue.Queue`。主线程在 `update` 调 `_drain_replies()`，用 `get_nowait()` 非阻塞取结果；关闭对话框或角色不匹配时不更新界面。退出对话框不会取消请求；后台结果仍可能写入日志。
+固定选项 1/2/3 从 `PLAYER_LINES` 取台词。`_start_reply(player_text)` 同时服务固定选项和自由输入（`DialogueBox` 返回 `"say"` 动作时传入玩家输入的文字）：先 `_pending`/空状态检查，再对文字 `strip()` 并忽略空串，然后 `set_pending()`（会关掉输入法），再创建 `Thread(target=worker, daemon=True, name=...)`：target 是无参函数；daemon 线程不会阻止进程退出。worker 调用同步的 `engine.say`，把 `(npc_id, reply, error)` 放进 `queue.Queue`。主线程在 `update` 调 `_drain_replies()`，用 `get_nowait()` 非阻塞取结果；关闭对话框或角色不匹配时不更新界面。退出对话框不会取消请求；后台结果仍可能写入日志。
 
 ## 更新与绘制
 

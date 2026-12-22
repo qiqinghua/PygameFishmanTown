@@ -1,6 +1,6 @@
 # `main.py`：游戏的入口和主循环
 
-> 文件位置：`main.py` · 146 行 · 难度：★☆☆☆☆
+> 文件位置：`main.py` · 149 行 · 难度：★☆☆☆☆
 >
 > 前置阅读：无。这是整本教材的第一篇。
 >
@@ -8,6 +8,7 @@
 > - 一个 pygame 游戏从启动到退出，中间到底发生了什么？
 > - 为什么 `import pygame` 要写在文件中间，而不是最上面？
 > - `clock.tick(60)` 到底做了什么？`dt` 为什么还要限制最大值？
+> - `SDL_IME_SHOW_UI=1` 是干什么的？为什么必须在初始化前设置？
 > - 想加一个"按 P 暂停"的功能，应该改这里还是改 `world.py`？
 
 ---
@@ -38,13 +39,16 @@ pygame.display.flip()       # 把画好的这一帧显示出来
 main.py
   ├─ argparse            读命令行参数
   ├─ pygame.init()       初始化显示、字体、音频
-  ├─ prepare_input()     关掉中文输入法（见第 13 篇）
+  ├─ prepare_input()     平时关掉中文输入法（见第 13 篇）
   ├─ World()             创建地图、角色、对话引擎（见第 12 篇）
   └─ while running:      每秒 60 次
         ├─ 事件 ────────► world.handle_event()
+        │                  （自由输入框打开时，TEXTINPUT/TEXTEDITING 也走这里）
         ├─ 更新 ────────► world.update()
         └─ 绘制 ────────► world.draw()
 ```
+
+输入框打开时，`DialogueBox.open_input()` 会临时调用 `enable_ime()` 把输入法挂回来，发送、取消或关闭对话框后再 `disable_ime()`；`main.py` 里的 `WINDOWFOCUSGAINED → detach_ime()` 在输入期间会自动 no-op。
 
 `main.py` 是唯一直接和"操作系统窗口"打交道的地方。`World` 及以下的所有模块，都假设"屏幕已经存在"，不关心窗口是怎么创建的。
 
@@ -102,20 +106,20 @@ self.x += speed * dt      # dt 是这一帧的秒数
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–20 | 模块 docstring | 运行方式、参数、按键说明 |
-| 22–37 | 顶部环境变量 | 必须在 `import pygame` 之前设置 |
-| 40–59 | `parse_args()` | 定义 `--offline` / `--screenshot` / `--dialogue` |
-| 62–102 | `main()` 前半 | 参数 → 环境变量 → 延迟导入 → 开窗口 → 建 World |
-| 95–102 | 截图分支 | 无窗口渲染一帧后退出 |
-| 104–139 | 游戏主循环 | 计时、事件、更新、绘制、翻页 |
-| 141–142 | 收尾 | `pygame.quit()`，返回 0 |
-| 145–146 | 入口保护 | 直接运行才启动 |
+| 1–21 | 模块 docstring | 运行方式、参数、按键说明（含 `T` / `Enter` 自由输入） |
+| 32–40 | 顶部环境变量 | 必须在 `import pygame` 之前设置；含 `SDL_IME_SHOW_UI=1` |
+| 43–62 | `parse_args()` | 定义 `--offline` / `--screenshot` / `--dialogue` |
+| 65–96 | `main()` 前半 | 参数 → 环境变量 → 延迟导入 → 开窗口 → `prepare_input()` → 建 World |
+| 98–105 | 截图分支 | 无窗口渲染一帧后退出 |
+| 107–142 | 启动提示 + 游戏主循环 | 打印后端/输入法状态；计时、事件、更新、绘制、翻页 |
+| 144–145 | 收尾 | `pygame.quit()`，返回 0 |
+| 148–149 | 入口保护 | 直接运行才启动 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–20 行：文档字符串也是说明书
+### 4.1 第 1–21 行：文档字符串也是说明书
 
 ```python
 """渔夫小镇 · Pygame 本地版入口。
@@ -126,6 +130,12 @@ self.x += speed * dt      # dt 是这一帧的秒数
 可选参数：
     python main.py --offline                 强制本地模板，不调用 DeepSeek
     python main.py --screenshot shot.png     不开窗口，保存一张截图后退出
+    ...
+按键：
+    ...
+    1 / 2 / 3       选择对话话题
+    4 / Esc         结束对话
+    T / Enter       在对话中打开自由输入（Enter 发送，Esc 取消，Backspace 删除）
     ...
 """
 ```
@@ -138,27 +148,29 @@ self.x += speed * dt      # dt 是这一帧的秒数
 
 **写文档字符串的诀窍：写"怎么用"，不要写"这是什么"。** 这里列了命令和按键，比"这是主模块"有用一百倍。
 
-### 4.2 第 31–37 行：为什么环境变量要写在 import 之前
+### 4.2 第 32–40 行：为什么环境变量要写在 import 之前
 
 ```python
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-os.environ.setdefault("SDL_IME_SHOW_UI", "0")
+os.environ.setdefault("SDL_IME_SHOW_UI", "1")
 ```
 
-这两个变量是给 SDL / pygame **初始化时**读的：
+这两个变量是给 SDL / pygame **创建窗口时**读的：
 
 - `PYGAME_HIDE_SUPPORT_PROMPT`：不打印那句 "Hello from the pygame community"；
-- `SDL_IME_SHOW_UI`：不让输入法弹候选框（输入法问题的完整处理在第 13 篇）。
+- `SDL_IME_SHOW_UI=1`：允许显示系统原生输入法候选框。SDL 文档里这个提示默认是 `"0"`（不显示原生候选列表）；如果保持默认，即使输入法已经挂回来，Windows 候选框也看不到。
 
-关键点：**必须在 `import pygame` 之前设置。** 因为 pygame 在被导入时就会读这些变量并初始化一部分 SDL 状态；等你导入完再设，已经晚了。
+为什么现在要设成 `1` 又不会让平时移动时弹出候选框？因为输入法是"按需开关"的：启动时 `prepare_input()` 已经把输入法从窗口摘掉；只有对话框按 `T` / `Enter` 打开自由输入框时，`enable_ime()` 才把输入法挂回来，这时候选框才会跟着输入框出现。输入法的完整处理在第 13 篇。
 
-这就是为什么第 76 行才 `import pygame`——不是作者忘了放顶部，而是故意的"延迟导入"。
+关键点：**必须在 `import pygame` 之前设置。** pygame / SDL 在初始化时就会读这些变量并创建状态；等你导入完甚至创建完窗口再设，已经晚了。
+
+这就是为什么第 79 行才 `import pygame`——不是作者忘了放顶部，而是故意的"延迟导入"。
 
 `setdefault` 而不是 `=`，表示"用户如果自己在系统里设了，就尊重用户的值"。
 
-> **常见错误**：把 `import pygame` 挪到文件顶部"整理一下"。结果 `--screenshot` 在 CI 上仍然尝试打开真实窗口，直接报错。
+> **常见错误**：把 `import pygame` 挪到文件顶部"整理一下"。结果 `--screenshot` 在 CI 上仍然尝试打开真实窗口，直接报错；`SDL_IME_SHOW_UI=1` 也可能因为设置太晚而不生效。
 
-### 4.3 第 40–59 行：命令行参数
+### 4.3 第 43–62 行：命令行参数
 
 ```python
 parser.add_argument("--offline", action="store_true", ...)
@@ -177,7 +189,7 @@ parser.add_argument("--dialogue", action="store_true", ...)
 | `--screenshot` | 写 README、CI 检查画面 | 用 dummy 驱动，不开真窗口 |
 | `--dialogue` | 截图时顺便展示对话框 | 只和 `--screenshot` 搭配 |
 
-### 4.4 第 65–72 行：参数如何变成环境变量
+### 4.4 第 68–75 行：参数如何变成环境变量
 
 ```python
 if args.offline:
@@ -195,7 +207,7 @@ if args.screenshot:
 > **为什么 `--offline` 不能直接传给 `DialogueEngine`？**
 > 因为 `DialogueEngine` 在 `World()` 里创建，而 `World` 在 `import` 之后才创建。用环境变量做"进程级开关"，可以让创建顺序和参数解析顺序解耦。
 
-### 4.5 第 74–93 行：延迟导入与初始化
+### 4.5 第 77–96 行：延迟导入与初始化
 
 ```python
 import pygame
@@ -224,7 +236,7 @@ world = World()
 
 `pygame.time.Clock()` 此时只是创建对象，真正的计时发生在循环里的 `tick()`。
 
-### 4.6 第 95–102 行：截图模式为什么在循环之前返回
+### 4.6 第 98–105 行：截图模式为什么在循环之前返回
 
 ```python
 if args.screenshot:
@@ -248,7 +260,7 @@ if args.screenshot:
 
 > **注意**：截图模式下 `prepare_input()` 也会执行。在 dummy 驱动下拿不到真实窗口句柄，函数会安全地返回 `False`，不会崩——这是第 13 篇里"失败也不影响游戏"的设计。
 
-### 4.7 第 115–139 行：主循环的四步
+### 4.7 第 118–142 行：主循环的四步
 
 ```python
 running = True
@@ -283,8 +295,8 @@ while running:
 
 **③ 事件循环**
 `pygame.event.get()` 返回这一帧发生的所有事件（按键、关窗、鼠标……）。
-`WINDOWFOCUSGAINED` 是"窗口重新获得焦点"：切回来时 SDL 可能把输入法挂回去，所以再摘一次。
-`world.handle_event` 返回 `"quit"` 时，把 `running` 设为 `False` 并 `break` 出事件循环。
+`WINDOWFOCUSGAINED` 是"窗口重新获得焦点"：切回来时 SDL 可能把输入法挂回去，所以再摘一次。如果此刻自由输入框正开着，`platform_input._text_input_active` 为真，`detach_ime()` 会直接返回 `False`，不会把正在打字的输入法摘掉。
+`world.handle_event` 返回 `"quit"` 时，把 `running` 设为 `False` 并 `break` 出事件循环。主循环把**所有事件**（包括 `TEXTINPUT` / `TEXTEDITING`）都交给 `world.handle_event`，由 `World` 在对话框打开时分发给 `DialogueBox`；这里不需要为文字输入单开分支。
 
 **④ `if not running: break`**
 必须再判断一次。因为 `break` 只跳出了 `for`，如果不再判断，这一帧还会继续 `update/draw` 一次。
@@ -297,7 +309,7 @@ while running:
 
 > **常见错误**：把 `world.draw` 写在 `world.update` 前面。画面会永远慢一帧，快速移动时看起来"角色和碰撞不同步"。
 
-### 4.8 第 141–146 行：收尾
+### 4.8 第 144–149 行：收尾
 
 ```python
 pygame.quit()
@@ -325,7 +337,7 @@ return 0
 - **返回**：`0` 正常；异常时会直接抛栈（本作没有捕获顶层异常，因为开发期需要看到真实错误）
 - **不负责**：任何游戏规则。你在这里找不到"玩家走多快""NPC 说什么"
 
-这一点值得记住：**入口文件越薄，项目越好测。** `main.py` 只有 146 行，几乎没有逻辑，所以测试可以直接构造 `World`，不用启动窗口。
+这一点值得记住：**入口文件越薄，项目越好测。** `main.py` 只有 149 行，几乎没有逻辑，所以测试可以直接构造 `World`，不用启动窗口。
 
 ---
 
@@ -334,11 +346,11 @@ return 0
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我调用 | `settings.py` | 只取 `FPS / SCREEN_WIDTH / SCREEN_HEIGHT` |
-| 我调用 | `game/platform_input.py` | `prepare_input()` 必须在 `set_mode()` 之后 |
-| 我调用 | `game/world.py` | 只通过 `handle_event / update / draw` 三个方法 |
+| 我调用 | `game/platform_input.py` | `prepare_input()` 必须在 `set_mode()` 之后；焦点事件里调 `detach_ime()`（输入中会自动 no-op） |
+| 我调用 | `game/world.py` | 只通过 `handle_event / update / draw` 三个方法；`handle_event` 接收所有事件（含 `TEXTINPUT` / `TEXTEDITING`） |
 | 我被谁调用 | 无 | 它是进程的起点 |
 | 环境变量契约 | `dialogue_engine.py` | 读取 `FISHERMAN_OFFLINE` |
-| 环境变量契约 | SDL | 读取 `SDL_VIDEODRIVER`、`SDL_AUDIODRIVER`、`SDL_IME_SHOW_UI` |
+| 环境变量契约 | SDL | 读取 `SDL_VIDEODRIVER`、`SDL_AUDIODRIVER`、`SDL_IME_SHOW_UI`（默认设 `1` 以显示输入法候选框） |
 
 **接口只有三个方法**，这意味着你可以写一个假的 World 来测试主循环，或者把 World 换成另一个场景，`main.py` 不用改。
 
@@ -405,7 +417,7 @@ pygame.display.flip()
 <details>
 <summary>答案</summary>
 
-因为 `--screenshot` 需要在导入 pygame **之前**设置 `SDL_VIDEODRIVER=dummy`。pygame 在导入时就会初始化部分 SDL 状态，之后再设环境变量就不生效了。同理，输入法相关变量也要提前设置。
+因为 `--screenshot` 需要在导入 pygame **之前**设置 `SDL_VIDEODRIVER=dummy`。pygame 在导入时就会初始化部分 SDL 状态，之后再设环境变量就不生效了。同理，`SDL_IME_SHOW_UI=1` 也要提前设置，否则 SDL 创建窗口时按默认 `"0"` 处理，Windows 系统候选框不会显示。
 
 </details>
 
@@ -467,10 +479,11 @@ main.py 的职责：启动 + 循环，不含游戏规则
   截图       python main.py --screenshot shot.png [--dialogue]
 
 记住：
-  - 环境变量必须在 import pygame 前设
+  - 环境变量必须在 import pygame 前设（含 SDL_IME_SHOW_UI=1）
   - dt 限 0.05 防穿墙
   - 先 update 后 draw
   - World 只暴露 handle_event / update / draw
+  - 自由输入框打开时 TEXTINPUT/TEXTEDITING 也经 world.handle_event 分发
 ```
 
 下一篇：[`settings.py`](02-settings.md)——所有你能调的数字都在那里。
