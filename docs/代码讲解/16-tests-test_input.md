@@ -1,6 +1,6 @@
 # `tests/test_input.py`：给输入法开关和自由输入框做一次"体检"
 
-> 文件位置：`tests/test_input.py` · 211 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_input.py` · 244 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`13-game-platform_input.md`](13-game-platform_input.md)（`_text_input_active`、`detach_ime`、`enable_ime`、`disable_ime`）和 [`11-game-ui.md`](11-game-ui.md)（`DialogueBox` 的输入框状态）。如果还没读，至少先记住：`platform_input` 只有一个布尔状态，`True` 表示"输入框打开，允许打字"。
 >
@@ -10,12 +10,14 @@
 > - `DialogueInputTests` 为什么不用真实窗口也能测出输入框的收字、提交、取消和长度限制？
 > - 为什么 `tearDown` 必须调用 `disable_ime()`？
 > - `TEXTEDITING` 拼写期间，为什么 `Backspace` / `Enter` 不能直接删字或发送？
+> - 没有真实素材/显示器时，怎么验证四位居民的大立绘都能加载并画出来？缺图为什么不会让对话框崩？
+> - `limit_text_lines()` 的省略号截断是怎么测的？它和 `wrap_text()` 的测试边界有什么不同？
 
 ---
 
 ## 0. 一句话定位
 
-**这个文件有两组测试：前 4 个只检查 `platform_input` 的开关状态机（启动时关、打开输入框时开、输入中不许被焦点事件关掉、关闭时能关回去）；后 8 个用 dummy 驱动下的 `DialogueBox` / `World` 检查自由输入框的文字收集、拼写/退格/取消、80 字上限和事件路由。**
+**这个文件有两组测试：前 4 个只检查 `platform_input` 的开关状态机（启动时关、打开输入框时开、输入中不许被焦点事件关掉、关闭时能关回去）；后 10 个用 dummy 驱动下的 `DialogueBox` / `World` 检查自由输入框的文字收集、拼写/退格/取消、80 字上限、四位居民立绘的加载与绘制、长文本省略号截断和事件路由。**
 
 删掉它会怎样？游戏照样跑。但如果有人改了 `detach_ime()` 的守卫条件，玩家会遭遇两种完全相反、又都很难复现的 bug：平时 `WASD` 被输入法吃掉，或者想打字却打不出中文；如果输入框事件处理写错，则会出现"按下 Enter 没发出去""拼音还没选词就把半成品发送了""关闭输入框后输入法没摘掉"等问题。
 
@@ -42,7 +44,7 @@ tests/test_input.py
   │         ├─ detach_ime() ──► 若 active 为 True，直接 return False
   │         └─ place_ime_window(Rect) ──► 不抛异常即可
   │
-  └─ class DialogueInputTests（8 个用例：自由输入框）
+  └─ class DialogueInputTests（10 个用例：自由输入框 + 立绘/截断）
        ├─ setUp()   → disable_ime() + 新建 DialogueBox 并 open(npc, greeting)
        ├─ tearDown()→ box.close() + disable_ime()
        ├─ 小工具    → _open_input() / _text(text) / _key(key)
@@ -54,6 +56,8 @@ tests/test_input.py
             ├─ 超长输入截断后提交
             ├─ 打字机未完成时按 T 先补全，再按一次才打开输入框
             ├─ 长文本 + composition 时 draw() 不崩
+            ├─ 四位居民立绘都能加载并画进对话框；缺图返回 None
+            ├─ limit_text_lines() 超行截断并以省略号收尾
             └─ 真实 World 把 TEXTINPUT+Enter 路由到 _start_reply()
 ```
 
@@ -142,7 +146,7 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 | 49–55 | `test_enable_then_disable` | 开 → 关，两次状态都要对 |
 | 57–65 | `test_focus_event_does_not_detach_while_typing` | 输入中 `detach_ime()` 必须 no-op |
 | 67–69 | `test_place_ime_window_accepts_rect` | 传 `Rect` 不抛异常 |
-| 72–207 | `DialogueInputTests` | 8 个自由输入框用例 |
+| 72–241 | `DialogueInputTests` | 10 个自由输入框/立绘/截断用例 |
 | 75–79 | `setUpClass` | 若还没有 display surface 就补建一个 |
 | 81–85 | `setUp` | 关闭输入法 + 新建 `DialogueBox` 并打开招呼 |
 | 87–89 | `tearDown` | 关闭对话框 + 关闭输入法 |
@@ -154,8 +158,10 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 | 167–172 | `test_input_truncates_at_limit_and_submits` | 截断到 80 字后提交 |
 | 174–183 | `test_typing_animation_completes_before_opening_input` | 打字机未完成时先补全 |
 | 185–190 | `test_draw_input_box_with_composition_and_long_text` | 长文本 + 拼写绘制冒烟 |
-| 192–207 | `test_world_routes_free_text_to_reply_handler` | World 事件接线：把自由文本路由到 `_start_reply` |
-| 210–211 | `unittest.main()` | 允许直接运行 |
+| 192–214 | `test_portrait_assets_load_and_draw_for_all_npcs` | 四位居民立绘存在、够高、能画进对话框；缺图 id 返回 `None` |
+| 216–223 | `test_limit_text_lines_truncates_with_ellipsis` | 80 字回声限 2 行并以 `…` 结尾 |
+| 225–240 | `test_world_routes_free_text_to_reply_handler` | World 事件接线：把自由文本路由到 `_start_reply` |
+| 243–244 | `unittest.main()` | 允许直接运行 |
 
 ---
 
@@ -186,7 +192,7 @@ dummy 驱动能创建 display surface，能让 `pygame.key.start_text_input()` /
 这段 docstring 做了三件事：
 
 1. **划清边界**：不测 Win32，只测 dummy 驱动下能测到的状态机和对话框逻辑；
-2. **列出两组契约**：前四条对应 `InputSwitchTests` 的四个测试，第二条对应 `DialogueInputTests` 的八个测试；
+2. **列出两组契约**：前四条对应 `InputSwitchTests` 的四个测试，第二条对应 `DialogueInputTests` 的十个测试；
 3. **说明业务后果**：两种相反的 bug。
 
 最后一点尤其值得学。测试文件开头写"如果这里坏了，玩家会遇到什么"，比写"这是 InputSwitchTests 类"有用得多。
@@ -532,7 +538,46 @@ def test_draw_input_box_with_composition_and_long_text(self) -> None:
 
 第一个测试对应 `handle_key` 里的规则：打字机还没显示完时按 `T` / `Enter` / 数字，先把整句显示完并返回 `None`，**再按一次**才打开输入框或选择话题，防止玩家没看清就操作。第二个测试用一块与窗口同尺寸的普通 Surface 画出"60 个已上屏汉字 + 正在拼写的 pinyin"，主要防 `_draw_input_box` 的换行、多行截断和强调色分支出现异常（比如少数字符时 `cut` 为负、`suffix_x` 未定义等）。
 
-### 4.15 第 192–207 行：`World` 事件接线
+### 4.15 第 192–223 行：立绘加载与省略号截断
+
+```python
+def test_portrait_assets_load_and_draw_for_all_npcs(self) -> None:
+    from data import load_characters
+    from game.ui import load_portrait
+
+    characters = load_characters()
+    surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+    for character in characters:
+        with self.subTest(character=character.id):
+            portrait = load_portrait(character.id)
+            self.assertIsNotNone(portrait)
+            self.assertGreater(portrait.get_height(), 200)
+            npc = NPC(character.id, character.identity.name, 0, 0, home_name="测试地点")
+            self.box.open(npc, "你好。")
+            self.box.draw(surface)
+            self.box.close()
+    self.assertIsNone(load_portrait("__missing__"))
+
+def test_limit_text_lines_truncates_with_ellipsis(self) -> None:
+    from game.ui import limit_text_lines
+    from settings import load_font
+
+    lines = limit_text_lines(load_font(15), "字" * 80, 460, 2)
+    self.assertEqual(len(lines), 2)
+    self.assertTrue(lines[-1].endswith("…"))
+```
+
+第一个用例做三件事：
+
+1. **素材契约**：对 `load_characters()` 返回的四位居民逐个调用 `load_portrait(character.id)`，断言不是 `None` 且高度 > 200（默认 310、苏遥 350），防止有人删了 PNG、改错角色 id 或把图缩得太小；
+2. **绘制冒烟**：用真实 `character.id` 构造 `NPC`，打开招呼并调用 `box.draw(surface)`，确认立绘分支不会在 `convert_alpha()`（dummy 驱动下没有真正显示模式）或 `smoothscale()` 处抛异常；`with self.subTest(character=...)` 让失败时能看出是哪位居民；
+3. **回退契约**：`load_portrait("__missing__")` 必须返回 `None`，保证 `draw()` 会走 86×86 像素头像分支。
+
+注意它**没有**断言 `box.draw()` 的像素，也不检查立绘位置是否美观；只保证“四张图在、尺寸合理、能画，缺图信号正确”。
+
+第二个用例专门测 `limit_text_lines()`：80 个 15px 的“字”在 460px 宽里远超两行，断言结果恰好保留 2 行且末行以 `…` 结尾。它不测具体每行有多少字（那由字体度量决定），只锁“行数上限 + 省略号收尾”这两个契约。
+
+### 4.16 第 225–240 行：`World` 事件接线
 
 ```python
 def test_world_routes_free_text_to_reply_handler(self) -> None:
@@ -560,7 +605,7 @@ def test_world_routes_free_text_to_reply_handler(self) -> None:
 
 严格来说这不算纯粹的输入法单元测试，但它守住了"`DialogueBox` 返回 `("say", text)` 后，`World` 真的把它送进 `_start_reply`"这条跨文件协议——这也是上一轮实现自由输入时最容易漏掉的接线。
 
-### 4.16 四个常见坑
+### 4.17 八个常见坑
 
 **坑 1：测试顺序依赖。**
 
@@ -592,9 +637,17 @@ platform_input._text_input_active = True   # 不要这样
 
 `TEXTEDITING` 只是输入法“正在拼写”的预览，不是上屏文字；测试里必须先发 `TEXTINPUT` 再断言 `input_text`，只有在测“拼写期间按 Backspace/Enter 不生效”时才发 `TEXTEDITING`。
 
+**坑 7：在无显示模式或没有素材目录时调用 `load_portrait()`。**
+
+`load_portrait()` 里 `convert_alpha()` 在没有显示 Surface 时会抛 `pygame.error`，代码会吞掉异常并退回原图；但如果没有先 `pygame.init()`/`set_mode()`，`pygame.image.load()` 和字体初始化本身也可能报错。`DialogueInputTests.setUpClass` 保证有 display surface；`test_portrait_assets_load_and_draw_for_all_npcs` 又断言四张素材真实存在——如果仓库没带 `assets/portraits/`，这个测试会直接红，提醒你素材和代码要一起交付。
+
+**坑 8：只测 `draw()` 不崩，不测布局契约。**
+
+绘制冒烟只能证明“没抛异常”，证明不了文字没压住选项、立绘缺图时回退了。这就是为什么还要有 `test_limit_text_lines_truncates_with_ellipsis`（锁行数与省略号）和 `self.assertIsNone(load_portrait("__missing__"))`（锁回退信号）。至于“像素上是否重叠”，仍然要靠 `main.py --screenshot ... --dialogue` 或目视检查；单元测试只守可廉价断言的契约。
+
 ---
 
-## 5. 十二个用例逐个拆：各自在防什么
+## 5. 十四个用例逐个拆：各自在防什么
 
 ### 5.1 `InputSwitchTests`（状态机）
 
@@ -616,9 +669,11 @@ platform_input._text_input_active = True   # 不要这样
 | `test_input_truncates_at_limit_and_submits`（167–172） | 截断后的内容无法发送，或发送的不是截断后的内容 | 超长 `TEXTINPUT` 后按 Enter | 草稿等于 80 个字，动作是 `("say", 同样的 80 字)` |
 | `test_typing_animation_completes_before_opening_input`（174–183） | 打字机没完就按 `T` 直接打开输入框；补全后还停在打字状态 | `set_reply` 长句 → 按 `T` → 再按 `T` | 第一次按 `T` 只把 `typing` 变 `False`；第二次才 `input_active=True` |
 | `test_draw_input_box_with_composition_and_long_text`（185–190） | `_draw_input_box` 在长文本 + 拼写提示时抛异常 | 输入 60 个字 + `TEXTEDITING("pinyin")`，调用 `box.draw(surface)` | 不抛异常（冒烟） |
-| `test_world_routes_free_text_to_reply_handler`（192–207） | `World.handle_event` 只转发 `KEYDOWN` 或漏掉 `TEXTINPUT`，导致自由输入到不了 `_start_reply` | 真实 `World` 打开对话框，替换 `_start_reply` 为记录 lambda，依次发 `KEYDOWN(Enter)` / `TEXTINPUT` / `KEYDOWN(Enter)` | 收到 `["自由聊天"]`，且输入法开关和 `input_active` 已复位 |
+| `test_portrait_assets_load_and_draw_for_all_npcs`（192–214） | 某位居民的立绘缺失/损坏/尺寸过小；带立绘绘制时 `convert_alpha()`/`smoothscale()` 异常；缺图时没有返回 `None` 信号 | 遍历 `load_characters()` 的四位居民调用 `load_portrait()`，用真实 id 构造 `NPC` 并 `draw()`，最后查 `load_portrait("__missing__")` | 四张立绘都非 `None` 且高 > 200；绘制不抛异常；缺失 id 返回 `None` |
+| `test_limit_text_lines_truncates_with_ellipsis`（216–223） | 长回声/长回复不再限行，文字压住选项区；省略号分支失效 | `limit_text_lines(load_font(15), "字" * 80, 460, 2)` | 结果恰好 2 行，末行以 `…` 结尾 |
+| `test_world_routes_free_text_to_reply_handler`（225–240） | `World.handle_event` 只转发 `KEYDOWN` 或漏掉 `TEXTINPUT`，导致自由输入到不了 `_start_reply` | 真实 `World` 打开对话框，替换 `_start_reply` 为记录 lambda，依次发 `KEYDOWN(Enter)` / `TEXTINPUT` / `KEYDOWN(Enter)` | 收到 `["自由聊天"]`，且输入法开关和 `input_active` 已复位 |
 
-后四个用例的“局限”也值得写清楚：绘制测试只保证不崩，不检查像素；`World` 接线测试替换了 `_start_reply`，所以不验证线程/引擎/API，只验证事件路由和协议；`TEXTINPUT` 在 dummy 下是手工构造的，真实输入法的发送顺序要在 Windows 上手工验证。
+最后几个用例的“局限”也值得写清楚：绘制测试只保证不崩，不检查像素；立绘测试依赖仓库自带 `assets/portraits/` 四张 PNG，不测美术质量；截断测试只锁行数和省略号，不锁每行断在哪；`World` 接线测试替换了 `_start_reply`，所以不验证线程/引擎/API，只验证事件路由和协议；`TEXTINPUT` 在 dummy 下是手工构造的，真实输入法的发送顺序要在 Windows 上手工验证。
 
 ---
 
@@ -627,9 +682,11 @@ platform_input._text_input_active = True   # 不要这样
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我依赖 | `game/platform_input.py` | `_text_input_active`、`prepare_input`、`enable_ime`、`disable_ime`、`detach_ime`、`place_ime_window` |
-| 我依赖 | `game/ui.py` | `DialogueBox`：`open/close/handle_event/handle_key/draw/state`；`MAX_INPUT_CHARS = 80` |
-| 我依赖 | `game/sprites.py` | 最小 `NPC("chen", "陈海生", 0, 0, home_name="海生船屋")` 作为对话框对象 |
-| 我依赖 | `settings.py` | `SCREEN_WIDTH` / `SCREEN_HEIGHT`，用于绘制冒烟测试的 Surface |
+| 我依赖 | `game/ui.py` | `DialogueBox`：`open/close/handle_event/handle_key/draw/state`；`MAX_INPUT_CHARS = 80`；`load_portrait()`、`limit_text_lines()` |
+| 我依赖 | `game/sprites.py` | 最小 `NPC("chen", "陈海生", 0, 0, home_name="海生船屋")` 作为对话框对象；立绘用例用四位居民的真实 id 构造 `NPC` |
+| 我依赖 | `settings.py` | `SCREEN_WIDTH` / `SCREEN_HEIGHT` 用于绘制 Surface；`load_font` 用于截断用例 |
+| 我依赖 | `data.py` | `load_characters()` 提供四位居民 id，立绘用例据此逐个检查 `assets/portraits/{id}.png` |
+| 我依赖 | `assets/portraits/` | 四张透明 PNG 立绘（陈海生、林小满、阿木、苏遥），缺图时该用例会失败 |
 | 我依赖 | `game/world.py` | 最后一个用例用真实 `World()` 验证事件路由（只在方法内部延迟导入） |
 | 我依赖 | pygame | `init`、`set_mode`、`Rect`、`event.Event`、`Surface`、`KEYDOWN`/`TEXTINPUT`/`TEXTEDITING` |
 | 我模拟的调用方 | `main.py` | 启动时 `prepare_input()`；焦点事件里 `detach_ime()`；事件循环把全部事件交给 `world.handle_event` |
@@ -646,6 +703,8 @@ ui.py handle_event  TEXTINPUT/TEXTEDITING     → test_composition_backspace_and
 ui.py _append_text  strip/过滤/80 字上限       → test_input_length_newlines_and_empty_submit / test_input_truncates_at_limit_and_submits
 ui.py handle_key    打字机先补全               → test_typing_animation_completes_before_opening_input
 ui.py _draw_input_box 长文本+拼写              → test_draw_input_box_with_composition_and_long_text
+ui.py load_portrait / DialogueBox.draw 立绘   → test_portrait_assets_load_and_draw_for_all_npcs
+ui.py limit_text_lines 限行与省略号           → test_limit_text_lines_truncates_with_ellipsis
 world.py handle_event 对话框事件路由           → test_world_routes_free_text_to_reply_handler
 ```
 
@@ -690,6 +749,8 @@ DialogueInputTests:
   test_enter_also_opens_input
   test_input_length_newlines_and_empty_submit
   test_input_truncates_at_limit_and_submits
+  test_limit_text_lines_truncates_with_ellipsis
+  test_portrait_assets_load_and_draw_for_all_npcs
   test_t_opens_input_and_enter_submits
   test_typing_animation_completes_before_opening_input
   test_world_routes_free_text_to_reply_handler
@@ -881,6 +942,15 @@ dummy 驱动没有真实窗口句柄，`_get_hwnd()` 返回 `None`，`detach_ime
 
 </details>
 
+**Q10.** `test_portrait_assets_load_and_draw_for_all_npcs` 和 `test_limit_text_lines_truncates_with_ellipsis` 各自证明了什么、没证明什么？为什么立绘测试要用 `self.subTest(character=...)`？
+
+<details>
+<summary>答案</summary>
+
+立绘测试证明了四件事：四位居民的 `assets/portraits/{id}.png` 存在、`load_portrait()` 能把它们缩放到高度 > 200 的 Surface、用真实 id 的 `NPC` 走完 `open → draw → close` 不抛异常、缺失 id（`"__missing__"`）返回 `None` 以触发像素头像回退。它没证明：立绘画在屏幕上的位置是否好看、像素有没有压住文字、透明通道是否处理得完美——这些要靠截图目视。`subTest` 让四位居民各自独立执行：某一位缺图时测试报告会指出具体 id，而不是只报“循环里某处失败”。截断测试只证明 `limit_text_lines()` 在给定宽度和行数上限下保留 2 行且末行是 `…`，不证明每行精确断在哪个字（那由字体度量决定），也不测 `draw()` 是否真的用了它——但 `test_draw_input_box...` 和 `--dialogue` 截图可以补上绘制层的冒烟。
+
+</details>
+
 ---
 
 ## 10. 一页速查
@@ -900,7 +970,7 @@ InputSwitchTests 四个用例：
   enable + detach_ime()  → detach 返回 False，状态仍 True
   place_ime_window(Rect) → 不抛异常
 
-DialogueInputTests 八个用例：
+DialogueInputTests 十个用例：
   T 打开 + TEXTINPUT + Enter → ("say", text)，输入法关闭
   Enter 也能打开
   拼写中 Backspace/Enter 不生效；Esc 先清拼写/退输入框，再一次才关对话
@@ -908,7 +978,9 @@ DialogueInputTests 八个用例：
   截断后的内容可提交
   打字机未完按 T 先补全，再按一次才打开
   60 字 + composition 绘制不崩
-  World 把 TEXTINPUT + Enter 路由到 _start_reply
+  四居民立绘都能 load_portrait + draw；__missing__ 返回 None（走像素头像回退）
+  limit_text_lines(80 字, 460px, 2 行) → 2 行且末行以 … 结尾
+  World 把 TEXTINPUT + Enter 路由到 _start_reply（依赖 assets/portraits/ 四张 PNG）
 
 常量：
   MAX_INPUT_CHARS = 80（从 game/ui.py 导入，不要写死 80）

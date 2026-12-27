@@ -4,7 +4,7 @@
 
 1. 把角色设定 + 最近对话拼成 DeepSeek 能理解的 messages；
 2. 真正发 HTTP 请求（只用 Python 标准库 urllib）；
-3. 请求失败 / 没有 key / 冷却中时，用本地模板生成一句有角色感的台词；
+3. 请求失败 / 没有 key / 仍在冷却时，用本地模板生成一句有角色感的台词；
 4. 生成统一格式的事件：`{"speaker": ..., "text": ..., "time": ...}`。
 
 为什么把它和 pygame 分开？
@@ -17,8 +17,9 @@
 --------
 - 没有 `DEEPSEEK_API_KEY`：永远走本地模板，0 token。
 - 设置 `FISHERMAN_OFFLINE=1`：强制本地模板。
-- 同一个角色 10 分钟内只允许真实调用一次（在 dialogue_engine.py 里判断）。
-- 本地模板不是"通用废话"，它会读取角色的心情、目标、说话风格和最近经历。
+- 默认不做冷却限流，有 key 时每次对话都会真实调用；想省钱可设
+  `DEEPSEEK_MIN_INTERVAL_SECONDS=600`（在 dialogue_engine.py 里判断）。
+- 本地模板不是"通用废话"，它会读取角色的目标、说话风格和最近经历。
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_HISTORY_LIMIT = 20
 DEFAULT_TEMPERATURE = 0.8
 DEFAULT_MAX_TOKENS = 180
+# 同一角色两次真实调用之间至少隔多少秒；0 表示不限制，保证聊得下去。
+DEFAULT_MIN_INTERVAL_SECONDS = 0
 
 Event = dict[str, str]
 ChatFn = Callable[[list[dict[str, str]], "DeepSeekConfig"], str]
@@ -69,7 +72,8 @@ class DeepSeekConfig:
     max_tokens: int = DEFAULT_MAX_TOKENS
     timeout_seconds: float = 20.0
     # 这个值由 DialogueEngine 使用；放在配置里，方便统一从环境变量读。
-    min_interval_seconds: int = 600
+    # 默认 0：有 key 时每句话都走 DeepSeek，避免第二轮突然变回模板。
+    min_interval_seconds: int = DEFAULT_MIN_INTERVAL_SECONDS
 
     @property
     def enabled(self) -> bool:
@@ -87,10 +91,15 @@ class DeepSeekConfig:
         try:
             min_interval = max(
                 0,
-                int(os.getenv("DEEPSEEK_MIN_INTERVAL_SECONDS", "600")),
+                int(
+                    os.getenv(
+                        "DEEPSEEK_MIN_INTERVAL_SECONDS",
+                        str(DEFAULT_MIN_INTERVAL_SECONDS),
+                    )
+                ),
             )
         except ValueError:
-            min_interval = 600
+            min_interval = DEFAULT_MIN_INTERVAL_SECONDS
         try:
             timeout = max(3.0, float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "20")))
         except ValueError:
@@ -272,11 +281,24 @@ def build_messages(
     - 第一条 system 消息永远等于 `render_stable_card(character)`，逐字不变。
       DeepSeek/OpenAI 这类服务可以缓存相同前缀，省钱也更快。
     - 会变的东西（心情、目标、最近经历、最近对话）全部放在后面。
-    - 玩家主动说话时，把玩家的话作为最后一条 user 消息；
-      模型只负责"回一句"，不要旁白、不要解释设定。
+    - 调用方传进来的 `recent_events` 可能已经包含本轮玩家的话；先去掉它，
+      避免同一句话在"最近对话"和最后一条 user 消息里重复出现。
+    - 玩家主动说话时，把玩家的话作为最后一条 user 消息；提示词只要求
+      "自然接话"，不再强迫每句都汇报心情、经历或怪癖，否则回答会像模板。
     """
     stable_card = render_stable_card(character)
-    summary, recent = compact_context(recent_events, history_limit)
+
+    # say() 先把玩家事件写进日志，再调用本函数；这里去掉末尾的当前玩家发言，
+    # 否则模型会同时从"最近对话"和 user 消息里看到两遍同一句话。
+    history = list(recent_events)
+    if player_text and history:
+        last = history[-1]
+        if (
+            last.get("speaker") == "你"
+            and str(last.get("text", "")).strip() == player_text.strip()
+        ):
+            history = history[:-1]
+    summary, recent = compact_context(history, history_limit)
 
     latest_life_event = (
         character.life_events[-1].description
@@ -295,9 +317,14 @@ def build_messages(
             "[最近对话]",
             _format_recent_events(recent),
             "[这次开口的要求]",
-            "只输出一句中文台词，像在渔夫小镇里随口说话。",
-            "不要旁白、不要加引号、不要解释设定，也不要复述角色卡。",
-            "台词要能听出你的说话风格、当前心情和最近经历，控制在 100 字以内。",
+            "你是渔夫镇的居民，不是客服、旁白或设定朗读器；像真人闲聊一样，"
+            "直接回应用户最后说的那句话。",
+            "可以自然聊现实世界的常识（城市、食物、旅行、天气等）。遇到没听过、"
+            "没见过的东西，坦率承认或好奇反问，不要硬扯回潮汐、木料、颜料或鱼摊。",
+            "不要每次都汇报心情、最近经历或怪癖；只有和话题自然相关时才提。"
+            "回答 1～3 句，口语化，控制在 100 字以内。",
+            "不要旁白、不要舞台提示、不要加引号、不要复述角色卡，"
+            "也不要提到自己是 AI 或正在扮演角色。",
         ]
     )
 
@@ -313,21 +340,12 @@ def build_messages(
             {
                 "role": "system",
                 "content": (
-                    "[对话对象] 玩家（刚来镇上的渔夫）正在直接和你说话。"
-                    "只回应玩家，不要旁白、不要解释设定。"
+                    "[对话对象] 玩家（刚来镇上的渔夫）正在和你闲聊。"
+                    "只回应玩家这句话，不要旁白、不要解释设定。"
                 ),
             }
         )
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    f"玩家说：{player_text}\n"
-                    "请用一句中文台词回应，保持你的说话风格、当前心情"
-                    "和最近经历，100 字以内。"
-                ),
-            }
-        )
+        messages.append({"role": "user", "content": player_text})
     else:
         messages.append(
             {
@@ -374,13 +392,14 @@ def offline_reply(
 
     它不是随机从固定句库里抽，而是读取：
     - speech_style.length：terse（短）/ normal / verbose（长）
-    - speech_style.tone：warm / neutral / blunt / sarcastic
+    - speech_style.quirks（通过 _quirk_flavor 变成一句口头禅）
     - state.mood、state.current_goal
     - 最近一条 life_event
     - 最近对话里的上一位说话人
     - 玩家刚说的话（如果这次是玩家主动交谈）
 
-    所以同一个 NPC 在"忙"和"闲"时，台词会不一样。
+    离线模板只求"能接住话头、不冷场"，所以不再每句都硬塞心情和经历；
+    同一个 NPC 在不同历史长度下仍会换一种说法。
     """
     style = character.personality.speech_style
     mood = character.state.mood or "说不上来"
@@ -402,64 +421,57 @@ def offline_reply(
     index = (len(recent_events) + sum(ord(ch) for ch in character.id)) % 3
 
     if player_text:
-        # 玩家刚开口时，先把玩家的话头接住，再补自己的状态。
-        ask = clip(player_text, 14)
-        topic_variants = [
-            f"你问“{ask}”啊",
-            f"“{ask}”这话",
-            f"说到“{ask}”",
-        ]
+        # 用自己的口吻接住玩家的话头，再把话题落到眼前的事上。
+        ask = clip(player_text, 18)
+        if style.length == "terse":
+            variants = [
+                f"“{ask}”啊。还行。眼下只惦记着{goal}。",
+                f"嗯，“{ask}”。{flavor}手头还得{goal}。",
+                f"“{ask}”……这事一两句说不清。眼下得先{goal}。",
+            ]
+        elif style.length == "verbose":
+            variants = [
+                (
+                    f"你问“{ask}”啊。说实话，我这两天{mood}，"
+                    f"脑子里总绕着{latest}。眼下还得先{goal}。"
+                ),
+                (
+                    f"“{ask}”这话让我停了半拍。{flavor}"
+                    f"最近总想起{latest}，等{goal}，回头细聊。"
+                ),
+                (
+                    f"说到“{ask}”，{flavor}这两天心里{mood}，"
+                    f"手头还得先{goal}。"
+                ),
+            ]
+        else:
+            variants = [
+                f"“{ask}”啊。{flavor}我这两天{mood}，正惦记着{goal}呢。",
+                f"你问“{ask}”——{flavor}最近总想起{latest}，等{goal}，回头细聊。",
+                f"“{ask}”嘛，{flavor}眼下得先{goal}，别的还没顾上。",
+            ]
     elif last:
+        speaker = last.get("speaker", "有人")
         topic_variants = [
-            f"刚才{last.get('speaker', '有人')}把话头递了过来",
-            f"接着{last.get('speaker', '有人')}刚才的话头",
-            f"{last.get('speaker', '有人')}刚才那句话还在耳边",
+            f"接着{speaker}刚才的话头",
+            f"说到{speaker}刚才提的事",
+            f"{speaker}刚才那句话",
         ]
-    else:
-        topic_variants = [
-            "码头上还没什么动静",
-            "潮声比人声还响",
-            "海风把话吹得有点散",
-        ]
-    topic = topic_variants[index]
-
-    tone_open = {
-        "blunt": "直说吧，",
-        "warm": "你问这个，我就直说啦——",
-        "sarcastic": "呵，",
-        "neutral": "嗯，",
-    }.get(style.tone, "嗯，")
-    opening = f"{tone_open}{topic}。"
-
-    if style.length == "terse":
+        topic = topic_variants[index]
         variants = [
-            f"{opening}我心里{mood}，最近总想起{latest}。",
-            f"{opening}{flavor}心里{mood}。最近总想起{latest}；眼下我只想{goal}。",
-            f"{opening}别急。心里{mood}，最近总想起{latest}。",
-        ]
-    elif style.length == "verbose":
-        variants = [
-            (
-                f"{opening}这话让我停了半拍。{flavor}我最近{mood}，"
-                f"脑子里总绕着这件事：{latest}。至于{goal}，我想先看看潮水怎么走。"
-            ),
-            (
-                f"{opening}{flavor}我这两天{mood}，反复想起{latest}。"
-                f"所以{goal}这件事，我还得再想一层。"
-            ),
-            (
-                f"{opening}听上去像一笔没调匀的颜色。{flavor}我最近{mood}。"
-                f"最近的事是：{latest}。等我把{goal}想明白，也许就能画出来了。"
-            ),
+            f"{topic}，{flavor}我眼下还得先{goal}。",
+            f"{topic}啊。我这两天{mood}，等{goal}再说。",
+            f"{topic}我听见了。{flavor}手头还得先{goal}。",
         ]
     else:
         variants = [
-            f"{opening}{flavor}我这两天{mood}，最近总想起{latest}。眼下最想做的，是{goal}。",
-            f"{opening}{flavor}最近总想起{latest}，心里就{mood}。所以我还惦记着{goal}。",
-            f"{opening}{flavor}最近{mood}；{latest}。等忙完{goal}，再跟你细说。",
+            f"{flavor}我正忙着{goal}，一时走不开。",
+            f"这两天{mood}，心里惦记着{goal}。",
+            f"码头也没什么新鲜事，我得先{goal}。",
         ]
 
-    return clip(variants[index], 150)
+    # 正文区在宽立绘旁边只有约 4 行高，离线回复也向 API 的 100 字上限看齐。
+    return clip(variants[index], 100)
 
 
 def greeting_line(character: Character) -> str:
@@ -468,18 +480,20 @@ def greeting_line(character: Character) -> str:
     这句话**永远本地生成**，不调用 API。原因：
     - 打开对话框应该是瞬间的，不能等网络；
     - 玩家还没开口，没必要先花一次 token；
-    - 之后的 1/2/3 选项才会真正触发对话。
+    - 之后的 1/2/3 选项或自由输入才会真正触发对话。
+
+    招呼语只写动作和眼前的事，不直接把"心情是……"念出来，
+    否则玩家一打开对话框就会觉得像在读设定表。
     """
-    mood = character.state.mood or "平静"
     goal = (character.state.current_goal or "手头的事").rstrip("。")
     style = character.personality.speech_style
     pronoun = "她" if character.identity.gender == "女" else "他"
 
     if style.length == "terse":
-        return f"（{pronoun}看了你一眼，情绪是{mood}。）有事？我正惦记着{goal}。"
+        return f"（{pronoun}抬眼看你。）有事？我还得先{goal}。"
     if style.length == "verbose":
         return (
-            f"（{pronoun}把手里的东西放下。）你来得正好。我这两天{mood}，"
-            f"脑子里一直绕着{goal}。"
+            f"（{pronoun}放下手里的活。）你来得正好。"
+            f"我正惦记着{goal}，一时走不开。"
         )
-    return f"（{character.identity.name}朝你点点头。）我正忙着{goal}，心里{mood}。"
+    return f"（{character.identity.name}朝你点点头。）来啦？我正忙着{goal}呢。"

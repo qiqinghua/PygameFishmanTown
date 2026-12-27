@@ -6,7 +6,7 @@
 
 其他模块从这里导入窗口尺寸、地图格数、颜色、速度、日志路径及字体函数。`TILE=32` 是每格像素数；44 列、38 行表示世界为 1408×1216 像素，窗口为 960×640。`PLAYER_SPEED=165.0` 是像素/秒，和每帧秒数相乘才得到位移。`INTERACT_DISTANCE` 是脚底位置之间的像素距离。
 
-颜色元组通常是 `(R,G,B)`，每个通道为 0～255；`COLOR_SHADOW` 包含第四个 alpha 通道。`ROOT_DIR = Path(__file__).resolve().parent` 从配置文件自身定位根目录，`/` 运算符拼接路径。`LOG_DIR` 和 `CACHE_DIR` 是运行数据位置，不是代码素材。
+颜色元组通常是 `(R,G,B)`，每个通道为 0～255；`COLOR_SHADOW` 包含第四个 alpha 通道。`ROOT_DIR = Path(__file__).resolve().parent` 从配置文件自身定位根目录，`/` 运算符拼接路径。`LOG_DIR` 和 `CACHE_DIR` 是运行数据位置，不是代码素材；`PORTRAIT_DIR = ROOT_DIR / "assets" / "portraits"` 指向四位居民的大立绘 PNG（`game/ui.py` 按角色 id 加载）。注意 `MIN_API_INTERVAL_SECONDS = 0` 目前没有被其他模块 import，真正生效的是 `llm.DEFAULT_MIN_INTERVAL_SECONDS` / `DeepSeekConfig`，修改冷却时两处要一起改。
 
 ## 字体函数逐步分析
 

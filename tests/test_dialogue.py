@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from data import load_characters
 from dialogue_engine import DialogueEngine
-from llm import DeepSeekConfig, build_messages
+from llm import DeepSeekConfig, build_messages, greeting_line, offline_reply
 
 
 class DialogueEngineTests(unittest.TestCase):
@@ -94,6 +96,39 @@ class DialogueEngineTests(unittest.TestCase):
         # 第一条 system 消息必须逐字一致，方便服务端缓存。
         self.assertEqual(first[0]["content"], second[0]["content"])
         self.assertEqual(first[0]["role"], "system")
+
+    def test_from_env_defaults_to_no_cooldown(self) -> None:
+        # 默认不设冷却：有 key 时第二轮也能继续真实调用，而不是突然退回模板。
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEEPSEEK_MIN_INTERVAL_SECONDS", None)
+            config = DeepSeekConfig.from_env()
+        self.assertEqual(config.min_interval_seconds, 0)
+
+    def test_build_messages_does_not_duplicate_current_player_line(self) -> None:
+        # say() 会先把玩家事件写进历史；build_messages 要去掉这条重复，
+        # 让本轮玩家发言只作为最后一条 user 消息出现，并带上现实世界常识提示。
+        events = [
+            {"speaker": "你", "text": "上海在哪？", "time": "2026-12-27T00:00:00Z"}
+        ]
+        messages = build_messages(self.chen, events, player_text="上海在哪？")
+        self.assertEqual(messages[-1], {"role": "user", "content": "上海在哪？"})
+        self.assertNotIn("上海在哪？", messages[1]["content"])
+        self.assertIn("现实世界", messages[1]["content"])
+
+    def test_offline_lines_stay_short_and_skip_mood_narration(self) -> None:
+        # 离线模板也要像随口聊天：不播报“情绪是……”，并控制在大立绘对话框能放下的长度。
+        long_ask = "你" * 80
+        for character in self.characters:
+            with self.subTest(character=character.id):
+                greeting = greeting_line(character)
+                self.assertNotIn("情绪是", greeting)
+                for count in range(3):
+                    events = [
+                        {"speaker": "你", "text": "随便聊聊", "time": "t"}
+                    ] * count
+                    reply = offline_reply(character, events, player_text=long_ask)
+                    self.assertLessEqual(len(reply), 100)
+                    self.assertNotIn("我现在的感觉就是", reply)
 
     def test_greeting_does_not_write_log(self) -> None:
         engine = self._engine(force_offline=True)

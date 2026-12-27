@@ -189,6 +189,39 @@ class DialogueInputTests(unittest.TestCase):
         surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         self.box.draw(surface)
 
+    def test_portrait_assets_load_and_draw_for_all_npcs(self) -> None:
+        # 四位居民都要有透明立绘；缺图时应退回像素头像而不是让对话框报错。
+        from data import load_characters
+        from game.ui import load_portrait
+
+        characters = load_characters()
+        surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
+        for character in characters:
+            with self.subTest(character=character.id):
+                portrait = load_portrait(character.id)
+                self.assertIsNotNone(portrait)
+                self.assertGreater(portrait.get_height(), 200)
+                npc = NPC(
+                    character.id,
+                    character.identity.name,
+                    0,
+                    0,
+                    home_name="测试地点",
+                )
+                self.box.open(npc, "你好。")
+                self.box.draw(surface)
+                self.box.close()
+        self.assertIsNone(load_portrait("__missing__"))
+
+    def test_limit_text_lines_truncates_with_ellipsis(self) -> None:
+        # 窄正文区放不下超长回声/回复时，只保留限定行数并在末尾加省略号。
+        from game.ui import limit_text_lines
+        from settings import load_font
+
+        lines = limit_text_lines(load_font(15), "字" * 80, 460, 2)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[-1].endswith("…"))
+
     def test_world_routes_free_text_to_reply_handler(self) -> None:
         # 用真实 World 验证事件接线：TEXTINPUT 必须在对话框可见时被接住。
         from game.world import World

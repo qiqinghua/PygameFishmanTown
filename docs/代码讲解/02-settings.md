@@ -1,6 +1,6 @@
 # `settings.py`：所有可以调的数值
 
-> 文件位置：`settings.py` · 161 行 · 难度：★☆☆☆☆
+> 文件位置：`settings.py` · 165 行 · 难度：★☆☆☆☆
 >
 > 前置阅读：[`01-main.md`](01-main.md)——至少知道"主循环"和 `dt` 是什么。
 >
@@ -8,7 +8,7 @@
 > - 为什么 `TILE = 32` 会影响地图、建筑、碰撞和镜头，却不一定影响角色贴图的大小？
 > - 地图为什么要比窗口大？如果反过来会怎样？
 > - 为什么字体要缓存？`load_font(14)` 每帧调用一次会慢在哪里？
-> - `MIN_API_INTERVAL_SECONDS` 写着 600，但改它为什么可能没有效果？
+> - `MIN_API_INTERVAL_SECONDS` 写着 0，但改它为什么可能没有效果？
 
 ---
 
@@ -45,10 +45,10 @@
        │
        ▼
  dialogue_engine.py ──► llm.py
-   (日志路径/历史条数)      (600 秒冷却其实定义在这里)
+   (日志路径/历史条数)      (冷却默认 0 其实定义在这里)
 ```
 
-注意图里 `dialogue_engine.py → llm.py` 那一支：**`settings.py` 里的 `MIN_API_INTERVAL_SECONDS` 目前没有被 `dialogue_engine.py` 或 `llm.py` 导入**，真正的 600 秒默认值写在 `llm.py:72`。这是本文件目前最值得知道的一个"坑"，第 4.10 节会细讲。
+注意图里 `dialogue_engine.py → llm.py` 那一支：**`settings.py` 里的 `MIN_API_INTERVAL_SECONDS` 目前没有被 `dialogue_engine.py` 或 `llm.py` 导入**，真正生效的默认值写在 `llm.py:50`（`DEFAULT_MIN_INTERVAL_SECONDS = 0`）和 `llm.py:76`。这是本文件目前最值得知道的一个"坑"，第 4.10 节会细讲。
 
 ---
 
@@ -133,9 +133,9 @@ pygame 的颜色通常是 `(R, G, B)` 三个 0–255 的整数。第四个值 `A
 | 93–109 | `_FONT_CANDIDATES` | 三个平台的中文字体路径，按顺序找 |
 | 111–112 | `_FONT_CACHE` | `(字号, 是否粗体) → Font` |
 | 115–142 | `load_font()` | 本文件唯一的函数 |
-| 145–154 | `ROOT_DIR / LOG_DIR / ...` | 日志与 API 状态的落盘位置 |
-| 156–157 | `HISTORY_LIMIT` | prompt 最多带 20 条对话 |
-| 159–161 | `MIN_API_INTERVAL_SECONDS` | 同一 NPC 两次真实调用的最小间隔 |
+| 145–156 | `ROOT_DIR / LOG_DIR / ...` | 日志、API 状态与大立绘目录的位置 |
+| 158–159 | `HISTORY_LIMIT` | prompt 最多带 20 条对话 |
+| 161–165 | `MIN_API_INTERVAL_SECONDS` | 同一 NPC 两次真实调用的最小间隔（默认 0） |
 
 ---
 
@@ -351,7 +351,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 
 **缓存键为什么包含 `bold`？** 因为粗体是 Font 对象的一个状态（`set_bold`），同一个字号如果先取常规再取粗体，不能共用同一个对象。键写成 `(size, bold)` 才能保证"14 号常规"和"14 号粗体"是两个条目。
 
-为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:583-586`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
+为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:661-664`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
 
 ```python
     for path in _FONT_CANDIDATES:
@@ -420,13 +420,13 @@ self.state_path.parent.mkdir(parents=True, exist_ok=True)
 
 ---
 
-### 4.9 第 156–157 行：`HISTORY_LIMIT` 与 token 成本
+### 4.9 第 158–159 行：`HISTORY_LIMIT` 与 token 成本
 
 ```python
 HISTORY_LIMIT = 20
 ```
 
-它控制 prompt 里最多带多少条**原文**对话。超过 20 条的部分不会直接丢掉，而是先在本地做摘要（`llm.py:238-250`）：
+它控制 prompt 里最多带多少条**原文**对话。超过 20 条的部分不会直接丢掉，而是先在本地做摘要（`llm.py:247-259`）：
 
 ```python
 older = all_events[:-safe_limit]
@@ -439,19 +439,23 @@ return summarize_events(older), recent
 - 带得越多，NPC 越记得前面聊过什么，但每次请求的输入 token 越多；
 - 带得越少，越便宜，但 NPC 容易重复问"你刚才说什么"。
 
-注意 `llm.py:45` 还有一份独立的 `DEFAULT_HISTORY_LIMIT = 20`。`DialogueEngine` 用的是 `settings.HISTORY_LIMIT`（`dialogue_engine.py:86`），而 `build_messages` 的默认参数用的是 `llm.DEFAULT_HISTORY_LIMIT`。**两个 20 是重复定义，改一个不会自动改另一个。** 这是第二个"常量集中管理"没有彻底执行的地方。
+注意 `llm.py:46` 还有一份独立的 `DEFAULT_HISTORY_LIMIT = 20`。`DialogueEngine` 用的是 `settings.HISTORY_LIMIT`（`dialogue_engine.py:86`），而 `build_messages` 的默认参数用的是 `llm.DEFAULT_HISTORY_LIMIT`。**两个 20 是重复定义，改一个不会自动改另一个。** 这是第二个"常量集中管理"没有彻底执行的地方。
 
 ---
 
-### 4.10 第 159–161 行：600 秒闸门，以及它为什么可能不生效
+### 4.10 第 161–165 行：可选的冷却闸门，以及它为什么可能不生效
 
 ```python
 # 同一个 NPC 两次真实调用 DeepSeek 之间至少隔多少秒。
-# 600 秒 = 10 分钟。没有 key 或冷却中会走本地模板，不花钱。
-MIN_API_INTERVAL_SECONDS = 600
+# 0 表示不限制：有 key 时每句话都能真实调用。想控制成本可以设成 600。
+# 注意：真正生效的是 llm.DEFAULT_MIN_INTERVAL_SECONDS / DeepSeekConfig；
+# 这里保留同名常量方便查阅，改冷却时两处要一起改。
+MIN_API_INTERVAL_SECONDS = 0
 ```
 
-设计意图很清楚：每个 NPC 每 10 分钟最多真正调用一次 API。冷却状态按 NPC 存在 `API_STATE_FILE` 里，判断逻辑在 `dialogue_engine.py:238-242`：
+默认值从原来的 600 改成了 0。原因很实际：以前同一个角色聊到第二句就会命中"10 分钟冷却"，突然退回本地模板，玩家会以为 DeepSeek 根本没接上。现在有 Key 时默认每句话都真实调用；想控制花费，再显式把 `DEEPSEEK_MIN_INTERVAL_SECONDS` 设成 `600`。
+
+冷却状态按 NPC 存在 `API_STATE_FILE` 里，判断逻辑在 `dialogue_engine.py:238-242`：
 
 ```python
 last = self._last_api_at.get(character.id)
@@ -461,24 +465,22 @@ if last is not None and now - last < self.min_interval_seconds:
 return True, "api"
 ```
 
-这带来两个好处：
+当 `min_interval_seconds == 0` 时，`now - last < 0` 永远不成立，所以闸门直接放行；设成 600 时，每位居民 10 分钟内最多真实调用一次，冷却中自动走本地模板，玩家仍然有回应。
 
-1. **成本可预测。** 四位居民、每人 10 分钟一次，最坏情况每小时 24 次调用。
-2. **游戏不中断。** 冷却中不是报错，而是自动走本地模板（离线台词），玩家仍然有回应。
+但请注意：**`MIN_API_INTERVAL_SECONDS` 在当前仓库里仍然没有被任何模块 import。** 实际生效的是：
 
-但请注意：**`MIN_API_INTERVAL_SECONDS` 在当前仓库里没有被任何模块 import。** 实际生效的是：
-
-- `llm.py:72` 的 `DeepSeekConfig.min_interval_seconds: int = 600`；
-- `llm.py:90` 的环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`，默认字符串也是 `"600"`；
+- `llm.py:50` 的 `DEFAULT_MIN_INTERVAL_SECONDS = 0`；
+- `llm.py:76` 的 `DeepSeekConfig.min_interval_seconds: int = DEFAULT_MIN_INTERVAL_SECONDS`；
+- `llm.py:95-98` 读取环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`，没设时也用 `DEFAULT_MIN_INTERVAL_SECONDS`；
 - `DialogueEngine.__init__` 优先用传入的 `min_interval_seconds`，否则用 `config.min_interval_seconds`（`dialogue_engine.py:109-116`）。
 
-所以你把 `settings.py` 第 161 行改成 60，**游戏行为不会变**。想真正改冷却，要么设环境变量，要么改 `llm.py` 的默认值，要么把 `settings` 的值接进 `DeepSeekConfig`。这是一个典型的"常量写了但没接线"的问题。
+所以你把 `settings.py` 第 165 行改成 60，**游戏行为不会变**。想真正改冷却，要么设环境变量，要么改 `llm.py` 的默认值，要么把 `settings` 的值接进 `DeepSeekConfig`。这是一个典型的"常量写了但没接线"的问题。
 
-> **改成 0 会怎样（假设接了线）？**
-> 每次对话都真的请求 API，响应变慢、成本上升；没网时每次都要等超时才降级，手感明显变差。
+> **保持 0（默认）会怎样？**
+> 有 Key 时每次对话都真的请求 API，对话连贯，但响应变慢、成本上升；没网时每次都要等超时才降级，手感会变差。
 >
-> **改成 86400（一天）会怎样？**
-> 基本等于永远用本地模板，API 形同虚设，但确实最省钱。
+> **改成 600（10 分钟）会怎样？**
+> 每个角色 10 分钟内只真实调用一次，最坏情况四位居民每小时 24 次调用；第二轮起会显示"冷却中，本次用本地模板"。适合只想偶尔体验 API 的场景。
 
 ---
 
@@ -504,11 +506,11 @@ return True, "api"
 | 调用方 | 字号/粗体 | 用途 |
 | --- | --- | --- |
 | `game/world.py:89-90` | 14 粗 / 13 | NPC 名字、提示 |
-| `game/ui.py:583-586` | 26 / 14 / 16 / 15 | HUD（左上镇名/地点、右上后端状态、底部提示） |
+| `game/ui.py:661-664` | 26 / 14 / 16 / 15 | HUD（左上镇名/地点、右上后端状态、底部提示） |
 | `game/art.py:406,590` | 12 / 11 | 招牌、小标签 |
 | `game/world.py:320,401` | 14 粗 / 14 | 交互感叹号、F3 调试文字 |
-| `game/ui.py:669-671` | 24 粗 / 14 / 17 | 历史面板 |
-| `game/ui.py:386-387,410,439,514-515` | 24 粗 / 15 / 18 / 16 / 18 / 14 | 对话框、自由输入框（按需 `load_font`） |
+| `game/ui.py:747-749` | 24 粗 / 14 / 17 | 历史面板 |
+| `game/ui.py:459-460,483,516,592-593,172` | 24 粗 / 15 / 18 / 16 / 18 / 14 | 对话框、自由输入框、键帽（按需 `load_font`） |
 
 **为什么返回 Font 而不是返回渲染好的 Surface？** 因为文字内容每帧都在变（打字机效果），Font 负责"字形"，`render` 负责"这一句话"，两者生命周期不同。
 
@@ -522,11 +524,11 @@ return True, "api"
 | 我被调用 | `game/world.py:26-34` | `INTERACT_DISTANCE / MAP_* / SCREEN_* / TILE / load_font` | 组装场景 |
 | 我被调用 | `game/tilemap.py:38-56` | `COLOR_* / MAP_* / TILE` | 地形与建筑 |
 | 我被调用 | `game/art.py:30-42` | 地形颜色 / `COLOR_SHADOW` / `load_font` | 像素画 |
-| 我被调用 | `game/ui.py:28-38` | UI 颜色 / `SCREEN_*` / `load_font` | 面板与文字 |
+| 我被调用 | `game/ui.py:28-43` | UI 颜色 / `SCREEN_*` / `PORTRAIT_DIR` / `load_font` | 面板、大立绘与文字 |
 | 我被调用 | `game/sprites.py:29-33` | `PLAYER_SPEED / PLAYER_FEET_*` | 移动与碰撞 |
 | 我被调用 | `game/camera.py:17` | `SCREEN_*` | 镜头钳制 |
 | 我被调用 | `dialogue_engine.py:52-56` | `API_STATE_FILE / DIALOGUE_LOG / HISTORY_LIMIT` | 日志与历史 |
-| **没有接线** | `llm.py` | （无） | 600 秒冷却实际在 `llm.py:72` |
+| **没有接线** | `llm.py` | （无） | 冷却默认值实际在 `llm.py:50,76`，`settings.py` 只留一份同名说明 |
 
 接口约定有三条：
 
@@ -606,7 +608,7 @@ TILE = 24
 COLOR_NIGHT_HINT = (120, 140, 190)
 ```
 
-第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:643-658`，当前用 `COLOR_UI_TEXT`：
+第二步，在 `game/ui.py` 找一个提示文字的地方。靠近 NPC 时的交互提示在 `ui.py:721-736`，当前用 `COLOR_UI_TEXT`：
 
 ```python
         # 靠近 NPC 时的交互提示
@@ -663,12 +665,12 @@ COLOR_NIGHT_HINT = (120, 140, 190)
 
 </details>
 
-**Q5.** 把 `MIN_API_INTERVAL_SECONDS` 从 600 改成 60，游戏会更快调用 API 吗？
+**Q5.** 把 `MIN_API_INTERVAL_SECONDS` 从 0 改成 60，游戏会更快调用 API 吗？
 
 <details>
 <summary>答案</summary>
 
-不会。当前没有任何模块 import 这个常量；真正的冷却默认值在 `llm.py:72` 的 `DeepSeekConfig.min_interval_seconds`，并且可以被环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS` 覆盖。这是"写了常量但没接线"的典型问题。
+不会。当前没有任何模块 import 这个常量；真正的冷却默认值在 `llm.py:50` 的 `DEFAULT_MIN_INTERVAL_SECONDS`（并由 `llm.py:76` 的 `DeepSeekConfig.min_interval_seconds` 使用），还可以被环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS` 覆盖。这是"写了常量但没接线"的典型问题。
 
 </details>
 
@@ -703,8 +705,9 @@ settings.py = 仪表盘 + load_font，不含游戏状态
 路径与成本：
   ROOT_DIR 基于 __file__，与启动目录无关
   logs/dialogue.jsonl、.cache/api_state.json
+  assets/portraits/ 存放四位居民的大立绘透明 PNG
   HISTORY_LIMIT=20（llm.py 里还有一个重复的 20）
-  MIN_API_INTERVAL_SECONDS=600 目前是死常量，真实值在 llm.py:72
+  MIN_API_INTERVAL_SECONDS=0 目前是死常量，真实值在 llm.py:50,76
 
 改完必须重启游戏。
 ```

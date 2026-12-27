@@ -1,20 +1,21 @@
 # `tests/test_dialogue.py`：给对话引擎装一根"不花冤枉钱"的保险丝
 
-> 文件位置：`tests/test_dialogue.py` · 106 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_dialogue.py` · 141 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`05-llm.md`](05-llm.md)（`build_messages`、`DeepSeekConfig`、`offline_reply`）和 [`06-dialogue_engine.md`](06-dialogue_engine.md)（`say`、成本闸门、日志）。至少要知道 `Reply` 有 `text / via_api / reason` 三个字段。
 >
 > 读完后你应该能回答：
 > - 这些测试如何做到"不联网、不花钱、不污染真实日志"？
 > - 为什么 `DialogueEngine` 允许传入 `chat_fn` 和 `clock`？这不是给生产代码开后门吗？
-> - "第二次对话不再发请求"到底在防什么业务风险？
+> - 默认冷却为什么是 0？显式传 `min_interval_seconds=600` 时"第二次对话不再发请求"在防什么业务风险？
+> - 为什么 `build_messages` 要删掉历史末尾那条当前玩家发言，又为什么要明确允许聊现实世界？
 > - 日志字段为什么必须严格等于三个键？
 
 ---
 
 ## 0. 一句话定位
 
-**这 5 个测试锁住对话引擎的三条契约：离线时不花钱、冷却期内不重复花钱、日志和异常降级的行为可预测。**
+**这 8 个测试锁住对话引擎与 `llm.py` 的几条契约：离线时不花钱、默认冷却为 0 但显式冷却期内不重复花钱、prompt 前缀稳定且不重复/不把角色演成模板、离线台词短且不播报心情、日志和异常降级的行为可预测。**
 
 删掉它会怎样？游戏照样能对话。但你改动 `dialogue_engine.py` 或 `llm.py` 后，可能一不小心让"每次点话题都真调 API"，而你要等到月底看账单才发现。测试就是那个在你提交前就喊"这次没省钱"的东西。
 
@@ -44,7 +45,9 @@ tests/test_dialogue.py
        │    ├─ make_event() × 2
        │    └─ 追加写 tmp/dialogue.jsonl
        ├─ greeting(角色) ──────► greeting_line()，纯本地，不写日志
-       └─ build_messages() ────► messages[0] 稳定前缀
+       ├─ build_messages() ────► messages[0] 稳定前缀；末尾玩家发言只出现一次；提示允许现实常识
+       ├─ DeepSeekConfig.from_env() ─► 不设环境变量时 min_interval_seconds == 0
+       └─ greeting_line() / offline_reply() ─► 不出现"情绪是"/"我现在的感觉就是"，且 ≤ 100 字
 ```
 
 真实运行时，日志写到 `settings.DIALOGUE_LOG`（`logs/dialogue.jsonl`），冷却状态写到 `settings.API_STATE_FILE`（`.cache/api_state.json`）。测试把这两个路径都换成临时目录，所以**跑测试不会碰你的真实存档**。
@@ -78,13 +81,13 @@ if last is not None and now - last < self.min_interval_seconds:
     return False, "min-interval"
 ```
 
-如果测试用真实的 `time.time()`，想验证"10 分钟内不再调用"就得真的等 10 分钟，或者用 `sleep` 把测试拖慢。所以引擎允许传：
+如果测试用真实的 `time.time()`，想验证"600 秒内不再调用"（测试里显式传 `min_interval_seconds=600`）就得真的等 10 分钟，或者用 `sleep` 把测试拖慢。所以引擎允许传：
 
 ```python
 clock=lambda: 1000.0
 ```
 
-时间被固定住，第一次调用记下 `1000.0`，第二次还在 `1000.0`，差值 `0 < 600`，必定命中冷却。**测试不需要等待，也不会因为机器慢而偶发失败。**
+时间被固定住，第一次调用记下 `1000.0`，第二次还在 `1000.0`，差值 `0 < 600`，必定命中冷却。**测试不需要等待，也不会因为机器慢而偶发失败。** 注意生产默认的 `min_interval_seconds` 是 0（不冷却），所以只有显式传 600 的用例才会进入这条分支。
 
 ### 2.3 `TemporaryDirectory` 与 fixture
 
@@ -135,10 +138,10 @@ DeepSeek / OpenAI 这类服务会缓存**相同的前缀**。只要第一条 sys
 
 1. `force_offline` → 拒绝，原因 `offline-forced`；
 2. 没有 `api_key` → 拒绝，原因 `no-api-key`；
-3. 距离上次真实调用不足 `min_interval_seconds` → 拒绝，原因 `min-interval`；
+3. `min_interval_seconds > 0` 且距离上次真实调用不足该秒数 → 拒绝，原因 `min-interval`；
 4. 否则允许，原因 `api`。
 
-拒绝时走本地模板，不花钱；允许时先记时间、再发请求。测试里的 `reason` 断言就是在确认"到底走了哪条分支"。
+默认 `min_interval_seconds = 0`，第 3 步永远不会命中；`test_from_env_defaults_to_no_cooldown` 锁住了默认值，而 `test_api_is_used_once_then_cooldown` 显式传 600 来验证冷却分支本身没坏。拒绝时走本地模板，不花钱；允许时先记时间、再发请求。测试里的 `reason` 断言就是在确认"到底走了哪条分支"。
 
 ---
 
@@ -147,16 +150,18 @@ DeepSeek / OpenAI 这类服务会缓存**相同的前缀**。只要第一条 sys
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
 | 1 | 模块 docstring | 三个关键词：离线降级、成本闸门、日志格式 |
-| 3–12 | 导入 | 标准库 + `load_characters` / `DialogueEngine` / `DeepSeekConfig` / `build_messages` |
-| 15–21 | `setUp` | 加载角色、取陈海生、建临时目录 |
-| 23–24 | `tearDown` | 删除临时目录 |
-| 26–32 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
-| 34–50 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
-| 52–76 | 冷却用例 | 第一次真调、第二次被拦、请求只发一次 |
-| 78–89 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
-| 91–96 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
-| 98–102 | 招呼用例 | `greeting` 不写日志 |
-| 105–106 | `unittest.main()` | 允许直接运行 |
+| 3–14 | 导入 | 标准库（含 `os`、`mock`）+ `load_characters` / `DialogueEngine` / `DeepSeekConfig` / `build_messages` / `greeting_line` / `offline_reply` |
+| 17–26 | `setUp` / `tearDown` | 加载角色、取陈海生、建/删临时目录 |
+| 28–34 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
+| 36–52 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
+| 54–78 | 冷却用例 | 显式 600 秒冷却：第一次真调、第二次被拦、请求只发一次 |
+| 80–91 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
+| 93–98 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
+| 100–105 | 默认无冷却用例 | 不设 `DEEPSEEK_MIN_INTERVAL_SECONDS` 时 `from_env()` 得到 0 |
+| 107–116 | 玩家发言去重用例 | 末尾"你"事件不再出现在 system 历史里；最后一条 `user` 是玩家原话；提示含"现实世界" |
+| 118–131 | 离线台词用例 | 四角色的 `greeting_line` 不含"情绪是"；三档历史下 `offline_reply` ≤ 100 字且不含"我现在的感觉就是" |
+| 133–137 | 招呼用例 | `greeting` 不写日志 |
+| 140–141 | `unittest.main()` | 允许直接运行 |
 
 ---
 
@@ -176,24 +181,26 @@ DeepSeek / OpenAI 这类服务会缓存**相同的前缀**。只要第一条 sys
 
 写测试文件时先写这一行，能防止你后来越加越多、忘了这个文件到底在守什么。
 
-### 4.2 第 3–12 行：只导入需要的东西
+### 4.2 第 3–14 行：只导入需要的东西
 
 ```python
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from data import load_characters
 from dialogue_engine import DialogueEngine
-from llm import DeepSeekConfig, build_messages
+from llm import DeepSeekConfig, build_messages, greeting_line, offline_reply
 ```
 
 注意**没有导入 pygame**。这意味着这个测试文件可以在完全没有显示环境的地方跑，也不需要 dummy 驱动。对话逻辑本来就和窗口无关，测试文件把这一点体现得很清楚。
 
-`json` 用来解析日志行；`tempfile` 提供临时目录；`Path` 让路径拼接比字符串更清楚。
+`json` 用来解析日志行；`os` + `mock.patch.dict` 用来临时摘掉/恢复环境变量（默认无冷却用例）；`tempfile` 提供临时目录；`Path` 让路径拼接比字符串更清楚；`greeting_line` / `offline_reply` 直接被离线台词用例调用。
 
-### 4.3 第 15–24 行：每个测试一个临时世界
+### 4.3 第 17–26 行：每个测试一个临时世界
 
 ```python
 def setUp(self) -> None:
@@ -221,7 +228,7 @@ with self.log_path.open("a", encoding="utf-8") as handle:
 
 所以清理不会遇到 `PermissionError`。如果你以后把日志改成"长期打开的文件句柄"，记得在 `tearDown` 里先关闭，否则 Windows 会拒绝删目录。
 
-### 4.4 第 26–32 行：`_engine` 是测试的"装配台"
+### 4.4 第 28–34 行：`_engine` 是测试的"装配台"
 
 ```python
 def _engine(self, **kwargs) -> DialogueEngine:
@@ -242,7 +249,7 @@ def _engine(self, **kwargs) -> DialogueEngine:
 
 这也是一个可读性技巧：**测试方法里出现的关键字，就是它真正在测的东西。** 看到 `_engine(force_offline=True)` 就知道这个用例测离线；看到 `clock=lambda: 1000.0` 就知道它测时间相关逻辑。
 
-### 4.5 第 34–50 行：离线时不调 API，但仍然写完整日志
+### 4.5 第 36–52 行：离线时不调 API，但仍然写完整日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -274,14 +281,18 @@ else:
 
 **③ `assertIn("今天过得怎么样", reply.text)`**
 
-`offline_reply()` 会把玩家的话头接住：
+`offline_reply()` 会把玩家的话头接住（`llm.py:423-431`）：
 
 ```python
-ask = clip(player_text, 14)
-topic_variants = [f"你问“{ask}”啊", ...]
+ask = clip(player_text, 18)
+if style.length == "terse":
+    variants = [
+        f"“{ask}”啊。还行。眼下只惦记着{goal}。",
+        ...
+    ]
 ```
 
-所以离线回复里应该出现玩家台词的前 14 个字符。这里断言的是"离线模板确实回应了玩家"，而不是某一句固定文案。**不要断言完整句子**，否则改一个语气词测试就红。
+所以离线回复里应该出现玩家台词的前 18 个字符（不足 18 字则原样）。这里断言的是"离线模板确实回应了玩家"，而不是某一句固定文案。**不要断言完整句子**，否则改一个语气词测试就红。
 
 **④ 日志恰好两行**
 
@@ -302,9 +313,9 @@ for event in events:
     self.assertEqual(set(event), {"speaker", "text", "time"})
 ```
 
-`make_event()` 在 `llm.py:190-209` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
+`make_event()` 在 `llm.py:199-218` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
 
-### 4.6 第 52–76 行：第一次真调，第二次必须被冷却拦住
+### 4.6 第 54–78 行：第一次真调，第二次必须被冷却拦住
 
 ```python
 calls: list[list[dict[str, str]]] = []
@@ -351,13 +362,13 @@ t=1000.0  第二次 say
 几个容易忽略的细节：
 
 1. **`clock=lambda: 1000.0` 是固定值，不是递增。** 冷却永远不会自然过期，所以第二次必定被拦。想测"过期后恢复"，要换成会递增的假时钟或不同的固定值。
-2. **`min_interval_seconds=600` 显式传入。** 不传的话会从 `config.min_interval_seconds` 或环境变量来，测试就不独立了。
+2. **`min_interval_seconds=600` 显式传入。** 不传的话会从 `config.min_interval_seconds` 来，而默认是 `DEFAULT_MIN_INTERVAL_SECONDS = 0`（不冷却），第二次就会真的再发请求；冷却用例必须自己把间隔设上，才能独立验证闸门逻辑。
 3. **`calls` 记录的是 messages 列表，不只是次数。** 以后想断言"发出去的 prompt 包含玩家台词"，可以直接检查 `calls[0]`。
 4. **`reason` 是给 HUD 看的。** 玩家看到"冷却中"不是 bug，而是省钱策略在工作；测试确认这个原因没有被别的分支覆盖。
 
 还有一个生产细节：**时间是在发请求之前记的**（`dialogue_engine.py:191-192`）。这样即使请求失败，冷却也已经生效，不会在冷却期内反复重试、反复烧钱。测试 3 没有直接断言这一点，但它是同一套成本策略的另一半。
 
-### 4.7 第 78–89 行：API 失败要降级，而不是让游戏崩
+### 4.7 第 80–91 行：API 失败要降级，而不是让游戏崩
 
 ```python
 def broken_chat(messages, config):
@@ -398,7 +409,7 @@ except Exception as exc:
 
 这是"断言契约，不断言实现"的好例子。
 
-### 4.8 第 91–96 行：第一条 system 消息必须逐字稳定
+### 4.8 第 93–98 行：第一条 system 消息必须逐字稳定
 
 ```python
 first = build_messages(self.chen, [], player_text="你好")
@@ -416,7 +427,69 @@ self.assertEqual(first[0]["role"], "system")
 - 第一条是稳定契约，必须逐字一致；
 - 后面的动态消息本来就应该随玩家台词变化，断言完整列表会非常脆。
 
-### 4.9 第 98–102 行：打招呼不写日志
+### 4.9 第 100–105 行：默认不冷却
+
+```python
+with mock.patch.dict(os.environ, {}, clear=False):
+    os.environ.pop("DEEPSEEK_MIN_INTERVAL_SECONDS", None)
+    config = DeepSeekConfig.from_env()
+self.assertEqual(config.min_interval_seconds, 0)
+```
+
+旧版默认是 600 秒，玩家和同一个角色聊到第二句就会在不知情的情况下被切回本地模板，看起来像"DeepSeek 没接上"。现在 `llm.py:50` 把默认值改成 `DEFAULT_MIN_INTERVAL_SECONDS = 0`，`DeepSeekConfig` 的字段默认值和 `from_env()` 的回退都用它。
+
+这个测试只做一件事：**即使当前终端没有设环境变量，配置拿到的也是 0**。用 `mock.patch.dict` 是为了不真的改动开发机的环境；`clear=False` 保留其他环境变量，再手动 `pop` 掉 `DEEPSEEK_MIN_INTERVAL_SECONDS`，避免测试受外部 shell 影响。想验证显式设置仍然有效，可以再加一条：
+
+```python
+with mock.patch.dict(os.environ, {"DEEPSEEK_MIN_INTERVAL_SECONDS": "600"}):
+    self.assertEqual(DeepSeekConfig.from_env().min_interval_seconds, 600)
+```
+
+### 4.10 第 107–116 行：当前玩家发言只出现一次，且提示允许现实常识
+
+```python
+events = [
+    {"speaker": "你", "text": "上海在哪？", "time": "2026-12-27T00:00:00Z"}
+]
+messages = build_messages(self.chen, events, player_text="上海在哪？")
+self.assertEqual(messages[-1], {"role": "user", "content": "上海在哪？"})
+self.assertNotIn("上海在哪？", messages[1]["content"])
+self.assertIn("现实世界", messages[1]["content"])
+```
+
+`DialogueEngine.say()` 会先把玩家这句话追加进 `self.events`，再调用 `build_messages()`。如果不处理，玩家台词会同时出现在 system 的"[最近对话]"和最后的 `user` 消息里——模型看到两遍同一句话，容易变得更啰嗦或复读。
+
+`build_messages()` 现在会先看历史最后一条：如果是 `speaker == "你"` 且文本与当前 `player_text` 相同，就把它从历史里去掉，再交给 `compact_context()`。测试用三条断言锁住：
+
+1. 最后一条消息就是 `{"role": "user", "content": "上海在哪？"}`，玩家原话不再套"玩家说：……请用一句台词回应"的壳；
+2. system 的历史里不再出现这句话；
+3. 第二条 system（动态提示）里包含"现实世界"——提醒模型可以自然聊城市、食物、旅行等常识，不必硬扯回渔夫镇。
+
+### 4.11 第 118–131 行：离线台词不能像状态播报
+
+```python
+long_ask = "你" * 80
+for character in self.characters:
+    with self.subTest(character=character.id):
+        greeting = greeting_line(character)
+        self.assertNotIn("情绪是", greeting)
+        for count in range(3):
+            events = [
+                {"speaker": "你", "text": "随便聊聊", "time": "t"}
+            ] * count
+            reply = offline_reply(character, events, player_text=long_ask)
+            self.assertLessEqual(len(reply), 100)
+            self.assertNotIn("我现在的感觉就是", reply)
+```
+
+这是给"离线台词模板腔"拍的 CT：
+
+- `with self.subTest(character=...)` 让四位居民各自独立跑一遍，某一个失败时能看到是谁；
+- `count` 取 0/1/2，覆盖 `offline_reply()` 里 `index = (len(recent_events) + id 字符码和) % 3` 的三种变体，而不是只测其中一句；
+- `long_ask` 是 80 个"你"，验证 `ask = clip(player_text, 18)` 之后拼出来仍然 ≤ 100 字；
+- 不允许出现旧版问候语里的"情绪是"和离线模板里的"我现在的感觉就是"——这类旁白把心情逐项念出来，正是玩家觉得"像模板"的原因。
+
+### 4.12 第 133–137 行：打招呼不写日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -431,7 +504,7 @@ self.assertFalse((self.root / "dialogue.jsonl").exists())
 return greeting_line(character)
 ```
 
-`greeting_line()` 在 `llm.py:465-485` 里纯本地拼一句话，不调 API、不写日志。
+`greeting_line()` 在 `llm.py:477-499` 里纯本地拼一句话，不调 API、不写日志。
 
 为什么这点值得测试？因为"打开对话框"和"玩家真正说话"是两件事：
 
@@ -441,7 +514,7 @@ return greeting_line(character)
 
 如果哪天有人把 `greeting` 改成走 `say()`，这个测试会立刻发现日志文件被创建了。
 
-### 4.10 断言风格：让失败信息自己说话
+### 4.13 断言风格：让失败信息自己说话
 
 | 写法 | 评价 |
 | --- | --- |
@@ -453,7 +526,7 @@ return greeting_line(character)
 
 测试的读者是未来的你。**断言应该表达意图，而不是复述实现。**
 
-### 4.11 四个常见坑
+### 4.14 五个常见坑
 
 **坑 1：不换日志/状态路径。**
 
@@ -473,11 +546,15 @@ return greeting_line(character)
 
 **坑 4：用真实的 `time.time()` 测冷却。**
 
-要么真的等 10 分钟，要么测试偶发失败。注入 `clock` 是唯一干净的做法。注意固定时钟也意味着"冷却永远不过期"；想测过期，要换一个更大的固定值或递增函数。
+600 秒的冷却用例要么真的等 10 分钟，要么测试偶发失败。注入 `clock` 是唯一干净的做法。注意固定时钟也意味着"冷却永远不过期"；想测过期，要换一个更大的固定值或递增函数。
+
+**坑 5：以为生产默认会冷却，或者测试依赖外部环境变量。**
+
+生产默认 `min_interval_seconds = 0`；如果冷却用例不显式传 `min_interval_seconds=600`，第二次 `say()` 会真的再次调用 `fake_chat`，`len(calls) == 1` 会失败。反过来，`test_from_env_defaults_to_no_cooldown` 必须自己 `pop` 掉 `DEEPSEEK_MIN_INTERVAL_SECONDS`，否则开发机或 CI 上碰巧设了环境变量，断言 0 就会失败。
 
 ---
 
-## 5. 五个用例逐个拆：各自在防什么
+## 5. 八个用例逐个拆：各自在防什么
 
 ### 5.1 `test_offline_reply_does_not_use_api`
 
@@ -515,7 +592,34 @@ return greeting_line(character)
 | 断言含义 | 第一条 `role="system"` 且 `content` 逐字一致 |
 | 局限 | 只比较第一条；不检查第二条是否真的包含动态状态；不检查不同角色的第一条是否不同 |
 
-### 5.5 `test_greeting_does_not_write_log`
+### 5.5 `test_from_env_defaults_to_no_cooldown`
+
+| 项目 | 内容 |
+| --- | --- |
+| 防的回归 | 默认冷却被改回 600 秒，玩家聊到第二句就悄悄退回本地模板，看起来像 DeepSeek 没接上 |
+| 怎么构造 | `mock.patch.dict(os.environ, {}, clear=False)` 下 `pop("DEEPSEEK_MIN_INTERVAL_SECONDS")`，再 `DeepSeekConfig.from_env()` |
+| 断言含义 | `config.min_interval_seconds == 0` |
+| 局限 | 没有测显式设 `DEEPSEEK_MIN_INTERVAL_SECONDS=600` 时能读回 600；没有测非法值（如 `"十分钟"`）回退到 0 |
+
+### 5.6 `test_build_messages_does_not_duplicate_current_player_line`
+
+| 项目 | 内容 |
+| --- | --- |
+| 防的回归 | 当前玩家发言同时出现在"[最近对话]"和 `user` 消息里，模型看到两遍；或 `user` 消息又被套上"玩家说：……"的旧壳 |
+| 怎么构造 | 历史里放一条 `speaker="你"`、文本与 `player_text` 相同的"上海在哪？"，调用 `build_messages` |
+| 断言含义 | `messages[-1] == {"role": "user", "content": "上海在哪？"}`；`messages[1]["content"]` 不再包含"上海在哪？"；`messages[1]["content"]` 含"现实世界" |
+| 局限 | 只测最后一条与当前发言相同的情况；不测历史中间还有同名旧发言时是否保留；不测 `player_text` 为空的分支 |
+
+### 5.7 `test_offline_lines_stay_short_and_skip_mood_narration`
+
+| 项目 | 内容 |
+| --- | --- |
+| 防的回归 | 离线模板又写成"你问 X 啊……我现在的感觉就是……"或"情绪是 X"这类状态播报；长输入下回复超过 100 字，在大立绘旁被截断 |
+| 怎么构造 | 对四位角色各调一次 `greeting_line()`，再用 80 个"你"作为 `player_text`、三种历史长度各调一次 `offline_reply()` |
+| 断言含义 | 问候语不含"情绪是"；离线回复长度 ≤ 100；不含"我现在的感觉就是" |
+| 局限 | 不做语义自然度评估（那需要人工或模型评审）；只锁长度和两句最典型的模板腔，不保证所有变体都"像真人" |
+
+### 5.8 `test_greeting_does_not_write_log`
 
 | 项目 | 内容 |
 | --- | --- |
@@ -709,7 +813,7 @@ def test_bad_log_lines_are_skipped(self) -> None:
 <details>
 <summary>答案</summary>
 
-这是依赖注入。`chat_fn` 把"发网络请求"变成可替换的接口，测试可以注入假函数，不联网、不花钱、还能统计调用次数；`clock` 把"现在几点"变成可替换的输入，测试不用真的等 10 分钟。默认值仍然是生产实现，所以正常调用方不用改。代价是构造函数多了两个参数，换来的是可测试性。
+这是依赖注入。`chat_fn` 把"发网络请求"变成可替换的接口，测试可以注入假函数，不联网、不花钱、还能统计调用次数；`clock` 把"现在几点"变成可替换的输入，测试不用真的等 600 秒。默认值仍然是生产实现，所以正常调用方不用改。代价是构造函数多了两个参数，换来的是可测试性。
 
 </details>
 
@@ -736,7 +840,16 @@ def test_bad_log_lines_are_skipped(self) -> None:
 <details>
 <summary>答案</summary>
 
-`force_offline=None` 会读环境变量，开发机和 CI 可能不同；`min_interval_seconds=None` 会从 `DeepSeekConfig` 或环境变量来。显式传值让测试不依赖运行环境，结果可重复。`force_offline=False` 还确保"有 key 时真的允许调用"这条分支被走到。
+`force_offline=None` 会读环境变量，开发机和 CI 可能不同；`min_interval_seconds=None` 会用 `DeepSeekConfig` 的默认值 `0`（不冷却），第二次 `say()` 就会再次调用 `fake_chat`，冷却断言直接失效。显式传值让测试不依赖运行环境，结果可重复。`force_offline=False` 还确保"有 key 时真的允许调用"这条分支被走到。
+
+</details>
+
+**Q6.** `test_from_env_defaults_to_no_cooldown` 为什么不能直接 `assertEqual(DeepSeekConfig.from_env().min_interval_seconds, 0)`？`test_build_messages_does_not_duplicate_current_player_line` 里为什么要同时断言 `messages[-1]`、`messages[1]` 和"现实世界"？
+
+<details>
+<summary>答案</summary>
+
+如果开发机或 CI 碰巧设了 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`，`from_env()` 会读到 600，不清理环境变量的断言就会随环境漂移；`mock.patch.dict` + `pop` 把这条变量临时摘掉并在测试后恢复，才真正测到默认值。消息用例的三条断言分别守三件事：`messages[-1]` 确认当前玩家原话只以 `user` 消息出现且不带旧壳；`messages[1]` 不包含这句话确认历史已去重，模型不会看到两遍；"现实世界"确认动态提示允许模型聊镇外常识，不会把"上海在哪"硬扯回潮汐和鱼摊。只测其中一条都会留下回归口子。
 
 </details>
 
@@ -753,11 +866,14 @@ tests/test_dialogue.py 的职责：
   force_offline=True/False  不受环境变量影响
   chat_fn + clock        不联网、不等待
 
-五个用例：
+八个用例：
   离线          via_api=False, reason=offline-forced, 两条日志, 三字段
-  冷却          第一次 api, 第二次 min-interval, calls 只 1 次
+  冷却（显式 600） 第一次 api, 第二次 min-interval, calls 只 1 次
   失败降级      reason 以 api-error: 开头
   前缀稳定      messages[0] 逐字一致（prompt 缓存）
+  默认不冷却    from_env() 在不设环境变量时 min_interval_seconds=0
+  发言去重      messages[-1] 是玩家原话；历史不再重复；提示含"现实世界"
+  离线台词      greeting 不含"情绪是"；三档历史下 offline_reply ≤100 字且不含"我现在的感觉就是"
   招呼          greeting 不创建日志文件
 
 关键注入点：
@@ -771,6 +887,8 @@ tests/test_dialogue.py 的职责：
   - 不显式 force_offline → 测试随环境漂移
   - 用真 deepseek_chat → 慢、贵、不稳定
   - 用真 time.time() → 冷却测试没法等
+  - 冷却用例忘了显式 min_interval_seconds=600（默认 0 会真的再请求）
+  - 默认值用例不清理 DEEPSEEK_MIN_INTERVAL_SECONDS → 结果随环境漂移
 ```
 
 ---

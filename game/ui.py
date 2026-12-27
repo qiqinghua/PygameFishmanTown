@@ -14,6 +14,9 @@ pygame 没有现成的 UI 控件，所以这里手写三种界面：
   直接在主屏幕上画 alpha 颜色是不会生效的。
 - 自由输入框的输入法按需开关：打开输入框时 `enable_ime()`，退出时
   `disable_ime()`；上屏文字来自 TEXTINPUT，正在拼的拼音来自 TEXTEDITING。
+- 大立绘是透明 PNG，不裁切、直接 blit 到面板之上；坐标由 `panel_rect`
+  和 `option_top` 推出来，所以草帽、贝雷帽能自然探出对话框上沿。
+  找不到立绘文件时退回旧的 64x80 像素小人头像，保证游戏照常能跑。
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from settings import (
     COLOR_UI_PANEL,
     COLOR_UI_PANEL_LIGHT,
     COLOR_UI_TEXT,
+    PORTRAIT_DIR,
     SCREEN_HEIGHT,
     SCREEN_WIDTH,
     load_font,
@@ -48,6 +52,39 @@ DIALOGUE_OPTIONS = (
 
 # 自由输入框最多容纳的字符数。限制长度既方便排版，也避免一次提交过多 token。
 MAX_INPUT_CHARS = 80
+
+# 立绘按角色 id 从 assets/portraits/{id}.png 懒加载。
+# 广角胸像（陈海生、林小满、阿木）统一 310px 高；苏遥是竖构图，给 350px 高，
+# 四张图的底部都和选项区上沿对齐，探出对话框上沿的部分由各自高度自然决定。
+DEFAULT_PORTRAIT_HEIGHT = 310
+PORTRAIT_HEIGHTS = {"su_yao": 350}
+# 缓存缩放后的 Surface：键是角色 id，值是 Surface 或 None（缺图/坏图）。
+_PORTRAIT_CACHE: dict[str, pygame.Surface | None] = {}
+
+
+def load_portrait(character_id: str) -> pygame.Surface | None:
+    """加载并等比缩放一位角色的大立绘；失败返回 None，让调用方退回像素头像。"""
+    if character_id in _PORTRAIT_CACHE:
+        return _PORTRAIT_CACHE[character_id]
+
+    path = PORTRAIT_DIR / f"{character_id}.png"
+    surface: pygame.Surface | None = None
+    if path.exists():
+        try:
+            raw = pygame.image.load(str(path))
+            # convert_alpha 能加速带透明通道的 blit；测试里没有显示 Surface 时退回原图。
+            try:
+                raw = raw.convert_alpha()
+            except pygame.error:
+                pass
+            height = PORTRAIT_HEIGHTS.get(character_id, DEFAULT_PORTRAIT_HEIGHT)
+            width = max(1, round(raw.get_width() * height / raw.get_height()))
+            surface = pygame.transform.smoothscale(raw, (width, height))
+        except (pygame.error, OSError):
+            surface = None
+
+    _PORTRAIT_CACHE[character_id] = surface
+    return surface
 
 
 def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
@@ -70,6 +107,30 @@ def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
                 current = candidate
         lines.append(current)
     return lines
+
+
+def limit_text_lines(
+    font: pygame.font.Font,
+    text: str,
+    max_width: int,
+    max_lines: int,
+) -> list[str]:
+    """按像素宽度换行，并限制最多显示几行；超出的部分用省略号收尾。
+
+    大立绘会把文字区挤窄，80 字回声加 100 字回复在窄区域里可能放不下。
+    这里做一次软截断：玩家回声最多两行，正文按选项区上方的剩余高度算行数，
+    保证文字不会压到选项、输入框或立绘上。
+    """
+    lines = wrap_text(font, text, max_width)
+    if len(lines) <= max_lines:
+        return lines
+    kept = lines[:max_lines]
+    ellipsis = "…"
+    last = kept[-1]
+    while last and font.size(last + ellipsis)[0] > max_width:
+        last = last[:-1]
+    kept[-1] = last.rstrip() + ellipsis
+    return kept
 
 
 def draw_panel(
@@ -371,28 +432,40 @@ class DialogueBox:
 
         state = self.state
         panel_rect = self.panel_rect()
+        option_top = panel_rect.bottom - 112
         draw_panel(target, panel_rect)
 
-        # ---- 头像 ----
-        portrait_rect = pygame.Rect(panel_rect.x + 18, panel_rect.y + 18, 86, 86)
-        pygame.draw.rect(target, COLOR_UI_PANEL_LIGHT, portrait_rect, border_radius=6)
-        pygame.draw.rect(target, COLOR_UI_BORDER, portrait_rect, width=1, border_radius=6)
-        # subsurface 的矩形相对于原角色图；scale 的尺寸是放大后的像素宽高。
-        portrait = state.npc.frames["down"][0].subsurface((0, 0, 32, 40))
-        portrait = pygame.transform.scale(portrait, (64, 80))
-        target.blit(portrait, (portrait_rect.x + 11, portrait_rect.y + 3))
+        # ---- 立绘：大 PNG 优先，缺图时退回旧的像素小头像 ----
+        # 立绘从面板左下方探出来：底部对齐选项区上方，顶部允许越过面板上沿；
+        # 文字块跟着立绘右边走（content_left），所以横构图胸像也不会压住名字。
+        portrait = load_portrait(state.npc.character_id)
+        if portrait is not None:
+            portrait_rect = portrait.get_rect()
+            portrait_rect.left = panel_rect.x + 14
+            portrait_rect.bottom = option_top - 6
+            target.blit(portrait, portrait_rect.topleft)
+            content_left = portrait_rect.right + 24
+        else:
+            portrait_rect = pygame.Rect(panel_rect.x + 18, panel_rect.y + 18, 86, 86)
+            pygame.draw.rect(target, COLOR_UI_PANEL_LIGHT, portrait_rect, border_radius=6)
+            pygame.draw.rect(target, COLOR_UI_BORDER, portrait_rect, width=1, border_radius=6)
+            # subsurface 的矩形相对于原角色图；scale 的尺寸是放大后的像素宽高。
+            fallback = state.npc.frames["down"][0].subsurface((0, 0, 32, 40))
+            fallback = pygame.transform.scale(fallback, (64, 80))
+            target.blit(fallback, (portrait_rect.x + 11, portrait_rect.y + 3))
+            content_left = panel_rect.x + 120
 
-        # ---- 名字 / 住处 / 心情 ----
+        # ---- 名字 / 住处 ----
         name_font = load_font(24, bold=True)
         small_font = load_font(15)
         target.blit(
             name_font.render(state.npc.name, True, COLOR_UI_TEXT),
-            (panel_rect.x + 120, panel_rect.y + 16),
+            (content_left, panel_rect.y + 16),
         )
         home = f"{state.npc.home_name} · {state.npc.name}的地盘"
         target.blit(
             small_font.render(home, True, COLOR_UI_MUTED),
-            (panel_rect.x + 120, panel_rect.y + 46),
+            (content_left, panel_rect.y + 46),
         )
 
         # 状态徽章：告诉玩家这次有没有花 token。
@@ -409,13 +482,15 @@ class DialogueBox:
         # ---- 正文 ----
         body_font = load_font(18)
         body_top = panel_rect.y + 78
-        body_left = panel_rect.x + 120
-        body_width = panel_rect.width - 150
+        body_left = content_left
+        body_width = panel_rect.right - 24 - body_left
+        # 立绘底部与选项区之间留 6px；正文绝对不能越过这条线。
+        body_bottom = option_top - 6
 
-        # 玩家上一句（如果有）用暗一点的颜色显示在正文上方。
+        # 玩家上一句（如果有）用暗一点的颜色显示在正文上方，最多两行。
         if state.player_echo:
             echo = f"你：{state.player_echo}"
-            echo_lines = wrap_text(small_font, echo, body_width)
+            echo_lines = limit_text_lines(small_font, echo, body_width, 2)
             for line in echo_lines:
                 target.blit(
                     small_font.render(line, True, COLOR_UI_ACCENT),
@@ -430,14 +505,15 @@ class DialogueBox:
             pending = body_font.render(f"（{state.npc.name}正在想{dots}）", True, COLOR_UI_MUTED)
             target.blit(pending, (body_left, body_top))
         else:
+            # 按剩余高度算最多几行；超出用省略号，避免压住下面的选项。
+            max_body_lines = max(1, (body_bottom - body_top) // 23)
             shown = state.text[: state.visible_chars]
-            for line in wrap_text(body_font, shown, body_width):
+            for line in limit_text_lines(body_font, shown, body_width, max_body_lines):
                 target.blit(body_font.render(line, True, COLOR_UI_TEXT), (body_left, body_top))
                 body_top += 23
 
         # ---- 选项 / 自由输入 ----
         option_font = load_font(16)
-        option_top = panel_rect.bottom - 112
         if state.pending:
             hint = small_font.render("等对方说完，或按 Esc 先离开。", True, COLOR_UI_MUTED)
             target.blit(hint, (panel_rect.x + 22, option_top))
@@ -471,11 +547,11 @@ class DialogueBox:
                 (free_x + 32, free_y + 2),
             )
 
-        # 底部小字：显示 API 降级原因，方便学习和排查。
+        # 标题区右侧：显示本轮真实调用还是降级原因，方便学习和排查。
         if state.reason and not state.pending:
             reason_map = {
                 "api": "本次真实调用了 DeepSeek",
-                "min-interval": "10 分钟冷却中，本次用本地模板",
+                "min-interval": "冷却中，本次用本地模板",
                 "no-api-key": "没有 API Key，本次用本地模板",
                 "offline-forced": "已强制离线，本次用本地模板",
             }
@@ -484,9 +560,11 @@ class DialogueBox:
                 "API 请求失败，已自动降级为本地模板",
             )
             color = COLOR_UI_GOOD if state.reason == "api" else COLOR_UI_MUTED
+            reason_surface = small_font.render(text, True, color)
+            # 右对齐到面板内侧，避免和左边可变的 home 文字撞在一起。
             target.blit(
-                small_font.render(text, True, color),
-                (panel_rect.right - 330, panel_rect.y + 46),
+                reason_surface,
+                (panel_rect.right - reason_surface.get_width() - 22, panel_rect.y + 46),
             )
 
     def _draw_input_box(

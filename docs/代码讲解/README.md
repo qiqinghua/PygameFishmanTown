@@ -92,28 +92,28 @@
 | # | 文件 | 行数 | 难度 | 一句话 | 讲解 |
 | --- | --- | ---: | --- | --- | --- |
 | 01 | `main.py` | 149 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
-| 02 | `settings.py` | 161 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、成本 | [02-settings.md](02-settings.md) |
+| 02 | `settings.py` | 165 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、立绘目录、成本 | [02-settings.md](02-settings.md) |
 | 03 | `characters/model.py` | 137 | ★★☆☆☆ | 角色的数据结构（dataclass） | [03-characters-model.md](03-characters-model.md) |
 | 04 | `data.py` | 429 | ★☆☆☆☆ | 四位居民的人设内容 | [04-data.md](04-data.md) |
-| 05 | `llm.py` | 485 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
-| 06 | `dialogue_engine.py` | 327 | ★★★☆☆ | 对话流程、10 分钟冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
+| 05 | `llm.py` | 499 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
+| 06 | `dialogue_engine.py` | 327 | ★★★☆☆ | 对话流程、可选冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
 | 07 | `game/art.py` | 622 | ★★★★☆ | 用矩形和圆画出所有像素图 | [07-game-art.md](07-game-art.md) |
 | 08 | `game/tilemap.py` | 688 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
 | 09 | `game/camera.py` | 79 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
 | 10 | `game/sprites.py` | 245 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
-| 11 | `game/ui.py` | 773 | ★★★☆☆ | HUD、对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
+| 11 | `game/ui.py` | 851 | ★★★☆☆ | HUD、大立绘对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
 | 12 | `game/world.py` | 419 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
 | 13 | `game/platform_input.py` | 169 | ★★★☆☆ | 处理中文输入法"吃键"，并按需开关输入法 | [13-game-platform_input.md](13-game-platform_input.md) |
 | 14 | `tests/test_map.py` | 73 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
-| 15 | `tests/test_dialogue.py` | 106 | ★★☆☆☆ | 对话保险丝：不花冤枉钱 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
-| 16 | `tests/test_input.py` | 211 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框测试 | [16-tests-test_input.md](16-tests-test_input.md) |
+| 15 | `tests/test_dialogue.py` | 141 | ★★☆☆☆ | 对话保险丝：不花冤枉钱、prompt 不重复、离线回复不模板腔 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
+| 16 | `tests/test_input.py` | 244 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框 + 立绘/截断测试 | [16-tests-test_input.md](16-tests-test_input.md) |
 | 17 | `characters/__init__.py`<br>`game/__init__.py` | 各 1 | ★☆☆☆☆ | 为什么这里只有一行 | [17-package-init.md](17-package-init.md) |
 
-> 行数以写作时的 `main` 分支为准。代码改动后行号可能偏移，但章节标题和函数名不变，仍然能对上。
+> 行数以当前工作区源码为准；所有 `.py:行号` 与行号表都已按最新源码重映射。
 >
-> **后续更新**：新增了"自由输入框"（对话中按 `T` / `Enter` 打字聊天）。`main.py`、`game/ui.py`、
-> `game/world.py`、`game/platform_input.py`、`tests/test_input.py` 的行数和功能有变化；
-> 本表已更新为最新行数，这五篇里具体到行号的旧引用请以当前源码和函数名为准。
+> **后续更新**：大立绘对话框（`assets/portraits/`）、自然化 DeepSeek prompt、默认不限冷却
+> 让 `llm.py`、`game/ui.py`、`settings.py`、`tests/test_dialogue.py`、`tests/test_input.py`
+> 的行数与内容发生变化，对照阅读时以函数名和当前行号为准。
 
 ---
 

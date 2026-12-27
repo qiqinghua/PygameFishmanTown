@@ -1,12 +1,12 @@
 # `llm.py`：把角色设定变成一句台词
 
-> 文件位置：`llm.py` · 485 行 · 难度：★★★☆☆
+> 文件位置：`llm.py` · 499 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)（环境变量和路径的思路）、[`03-characters-model.md`](03-characters-model.md)（`Character` 的字段）。[`04-data.md`](04-data.md) 可以稍后再读，但至少要知道四位居民的数据都在那里。
 >
 > 读完后你应该能回答：
 > - 一次"NPC 回一句"在发出去之前，被拼成了什么样的 JSON？
-> - 为什么这个 485 行的文件里一行 `import pygame` 都没有？这换来了什么？
+> - 为什么这个 499 行的文件里一行 `import pygame` 都没有？这换来了什么？
 > - 第一条 system 消息为什么必须逐字不变？
 > - 没有 API Key 时，那句听起来还挺像角色的台词是从哪来的？
 
@@ -22,7 +22,7 @@
 
 1. 拼 messages；
 2. 发请求；
-3. 失败 / 没 key / 冷却中时生成本地台词；
+3. 失败 / 没 key / 仍在冷却时生成本地台词；
 4. 产出格式统一的事件。
 
 注意这里没有"什么时候该调用"——那是 `dialogue_engine.py` 的成本闸门。`llm.py` 只回答"怎么调用"和"调用不了怎么办"。
@@ -43,7 +43,7 @@ dialogue_engine.say()
   │                 [ system(稳定卡),
   │                   system(动态状态),
   │                   system(对话对象)?,
-  │                   user(玩家说 / 请开口) ]
+  │                   user(玩家原话 / 请开口) ]
   │                        │
   │                        ▼
   │                 deepseek_chat(messages, config)
@@ -70,7 +70,7 @@ game/world.py  ──后台线程──►  dialogue_engine.DialogueEngine.say()
 game/ui.py     ◄── Reply.text ────────┘
 ```
 
-`llm.py` 的依赖非常干净：只 import 标准库（第 26–35 行）和 `characters.model`（第 37–41 行）。它**不 import `settings.py`**，这不是疏忽，下面 4.2 会讲原因。
+`llm.py` 的依赖非常干净：只 import 标准库（第 27–36 行）和 `characters.model`（第 38–42 行）。它**不 import `settings.py`**，这不是疏忽，下面 4.2 会讲原因。
 
 ---
 
@@ -83,14 +83,14 @@ game/ui.py     ◄── Reply.text ────────┘
 | role | 谁在说 | 在本作里放什么 |
 | --- | --- | --- |
 | `system` | 规则 / 设定，模型应当服从 | 角色卡、当前状态、输出要求 |
-| `user` | 用户（这里是玩家） | "玩家说：今天鱼多吗？" |
+| `user` | 用户（这里是玩家） | "今天鱼多吗？"（玩家原话） |
 | `assistant` | 模型之前的回答 | 本作**不显式构造**，历史放在 system 的"[最近对话]"里 |
 
-`deepseek_chat()` 把整个数组原样塞进 `payload["messages"]`（第 130 行），服务端按顺序读。
+`deepseek_chat()` 把整个数组原样塞进 `payload["messages"]`（第 139 行），服务端按顺序读。
 
 ### 2.2 阻塞调用与后台线程
 
-`urllib.request.urlopen(...)` 是同步的：这行代码会一直停在那里，直到服务器返回、超时或报错。默认超时 20 秒（第 70 行）。
+`urllib.request.urlopen(...)` 是同步的：这行代码会一直停在那里，直到服务器返回、超时或报错。默认超时 20 秒（第 73 行）。
 
 如果它在 pygame 主循环里执行，这 20 秒窗口完全不响应，Windows 会给标题栏加上"未响应"。所以 `dialogue_engine` 把它放进后台线程。**`llm.py` 只负责"这个函数是阻塞的"，不负责"谁来开线程"。**
 
@@ -141,7 +141,7 @@ $env:DEEPSEEK_API_KEY = "sk-..."
 - `text` 是**单行**字符串；
 - `time` 是 UTC 的 ISO 字符串。
 
-JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 212–214 行的 `event_to_jsonl()` 负责把事件压成这种一行。
+JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 221–223 行的 `event_to_jsonl()` 负责把事件压成这种一行。
 
 ---
 
@@ -149,52 +149,53 @@ JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最�
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–22 | 模块 docstring | 四件事、为什么和 pygame 分开、成本控制 |
-| 24–35 | 标准库 import | json / os / re / time / Counter / dataclass / datetime / typing / urllib |
-| 37–41 | 项目内 import | 只依赖 `characters.model` 的三个名字 |
-| 43–47 | 默认常量 | 模型、base_url、历史上限、温度、max_tokens |
-| 49–50 | 类型别名 | `Event`、`ChatFn` |
-| 53–54 | `DeepSeekError` | 所有 API 失败的统一出口 |
-| 57–104 | `DeepSeekConfig` | frozen 配置 + `from_env()` |
-| 107–112 | `_chat_completions_url()` | 补全 `/chat/completions` |
-| 115–167 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
-| 170–179 | `clean_text()` | 压成单行、去首尾引号 |
-| 182–187 | `clip()` | 按字符数截断 |
-| 190–209 | `make_event()` | 造严格三字段事件 |
-| 212–214 | `event_to_jsonl()` | 一条一行 |
-| 217–219 | 分隔注释 | Prompt 拼装区 |
-| 222–235 | `summarize_events()` | 本地摘要，不花钱 |
-| 238–250 | `compact_context()` | 老的做摘要、近的留原文 |
-| 253–259 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
-| 262–339 | `build_messages()` | 稳定前缀 + 动态状态 + user |
-| 342–344 | 分隔注释 | 本地模板区 |
-| 346–354 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
-| 357–364 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
-| 367–462 | `offline_reply()` | 离线时拼一句角色台词 |
-| 465–485 | `greeting_line()` | 走近时的免费招呼 |
+| 1–23 | 模块 docstring | 四件事、为什么和 pygame 分开、成本控制 |
+| 25–36 | 标准库 import | json / os / re / time / Counter / dataclass / datetime / typing / urllib |
+| 38–42 | 项目内 import | 只依赖 `characters.model` 的三个名字 |
+| 44–50 | 默认常量 | 模型、base_url、历史上限、温度、max_tokens、默认冷却 0 秒 |
+| 52–53 | 类型别名 | `Event`、`ChatFn` |
+| 56–57 | `DeepSeekError` | 所有 API 失败的统一出口 |
+| 60–113 | `DeepSeekConfig` | frozen 配置 + `from_env()` |
+| 116–121 | `_chat_completions_url()` | 补全 `/chat/completions` |
+| 124–176 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
+| 179–188 | `clean_text()` | 压成单行、去首尾引号 |
+| 191–196 | `clip()` | 按字符数截断 |
+| 199–218 | `make_event()` | 造严格三字段事件 |
+| 221–223 | `event_to_jsonl()` | 一条一行 |
+| 226–228 | 分隔注释 | Prompt 拼装区 |
+| 231–244 | `summarize_events()` | 本地摘要，不花钱 |
+| 247–259 | `compact_context()` | 老的做摘要、近的留原文 |
+| 262–268 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
+| 271–357 | `build_messages()` | 稳定前缀 + 动态状态 + user |
+| 360–362 | 分隔注释 | 本地模板区 |
+| 364–372 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
+| 375–382 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
+| 385–474 | `offline_reply()` | 离线时拼一句角色台词，最多 100 字 |
+| 477–499 | `greeting_line()` | 走近时的免费招呼 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–22 行：把"成本"写在文件最上面
+### 4.1 第 1–23 行：把"成本"写在文件最上面
 
 docstring 里有两段很值得学。
 
 第一段解释**为什么拆出来**（第 10–14 行）：可以不开窗口测对话；以后能接到 Web 或命令行；读代码时不被 Surface、Rect 打断。
 
-第二段直接列成本控制（第 16–21 行）：
+第二段直接列成本控制（第 16–22 行）：
 
 ```
 - 没有 DEEPSEEK_API_KEY：永远走本地模板，0 token。
 - 设置 FISHERMAN_OFFLINE=1：强制本地模板。
-- 同一个角色 10 分钟内只允许真实调用一次（在 dialogue_engine.py 里判断）。
-- 本地模板不是"通用废话"，它会读取角色的心情、目标、说话风格和最近经历。
+- 默认不做冷却限流，有 key 时每次对话都会真实调用；想省钱可设
+  DEEPSEEK_MIN_INTERVAL_SECONDS=600（在 dialogue_engine.py 里判断）。
+- 本地模板不是"通用废话"，它会读取角色的目标、说话风格和最近经历。
 ```
 
-这四行是整本书里"如何在设计阶段就把钱看住"的样本。注意第三条明确写了"在 dialogue_engine.py 里判断"——`llm.py` 不越权做闸门。
+这几行是整本书里"如何在设计阶段就把钱看住"的样本。注意冷却那一条明确写了"在 dialogue_engine.py 里判断"——`llm.py` 不越权做闸门；而且默认是 **0 秒不限流**，避免玩家聊到第二句就被切回模板。
 
-### 4.2 第 24–41 行：没有 pygame 的 import 列表
+### 4.2 第 25–42 行：没有 pygame 的 import 列表
 
 ```python
 import json
@@ -222,11 +223,11 @@ from characters.model import (
 3. **读起来不串台**：你在这里只需要想字符串和 HTTP，不用同时想 Rect 和 Surface。
 
 > **为什么它不 import `settings.py`？**
-> 从代码看，最可能的原因是：`settings.py` 第 21 行有 `import pygame`。`llm.py` 只需要"历史上限 20"这类默认值，如果为了这个去 import settings，就会把 pygame 一并拖进来，失去"纯逻辑层"的意义。所以第 45 行自己写了一份 `DEFAULT_HISTORY_LIMIT = 20`。这是**用一点点重复换依赖干净**，不是忘记复用。
+> 从代码看，最可能的原因是：`settings.py` 第 21 行有 `import pygame`。`llm.py` 只需要"历史上限 20"这类默认值，如果为了这个去 import settings，就会把 pygame 一并拖进来，失去"纯逻辑层"的意义。所以第 46 行自己写了一份 `DEFAULT_HISTORY_LIMIT = 20`。这是**用一点点重复换依赖干净**，不是忘记复用。
 
-`from __future__ import annotations`（第 24 行）让函数注解延迟求值。但要注意：它**管不到下面第 50 行的类型别名赋值**，那是运行时真正执行的语句。
+`from __future__ import annotations`（第 25 行）让函数注解延迟求值。但要注意：它**管不到下面第 53 行的类型别名赋值**，那是运行时真正执行的语句。
 
-### 4.3 第 43–54 行：常量、类型别名、异常
+### 4.3 第 44–57 行：常量、类型别名、异常
 
 ```python
 DEFAULT_MODEL = "deepseek-flash"
@@ -234,6 +235,8 @@ DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_HISTORY_LIMIT = 20
 DEFAULT_TEMPERATURE = 0.8
 DEFAULT_MAX_TOKENS = 180
+# 同一角色两次真实调用之间至少隔多少秒；0 表示不限制，保证聊得下去。
+DEFAULT_MIN_INTERVAL_SECONDS = 0
 
 Event = dict[str, str]
 ChatFn = Callable[[list[dict[str, str]], "DeepSeekConfig"], str]
@@ -243,7 +246,7 @@ ChatFn = Callable[[list[dict[str, str]], "DeepSeekConfig"], str]
 
 `ChatFn` 描述"聊天函数"的形状：收 `(messages, config)`，返回 `str`。它存在的意义是**依赖注入**：测试里可以传一个假的聊天函数，不联网也能验证闸门和降级。
 
-注意 `"DeepSeekConfig"` 外面的引号。`ChatFn = ...` 是普通赋值，Python 会立刻求值右边；此时 `DeepSeekConfig` 类还没定义（第 57 行才定义），不加引号就是 `NameError`。加引号后 `typing` 会把它存成前向引用，稍后再解析。
+注意 `"DeepSeekConfig"` 外面的引号。`ChatFn = ...` 是普通赋值，Python 会立刻求值右边；此时 `DeepSeekConfig` 类还没定义（第 61 行才定义），不加引号就是 `NameError`。加引号后 `typing` 会把它存成前向引用，稍后再解析。
 
 ```python
 class DeepSeekError(RuntimeError):
@@ -258,9 +261,9 @@ class DeepSeekError(RuntimeError):
 
 它继承 `RuntimeError`，所以任何"宽泛地 catch Exception"的代码仍然能兜住它。
 
-### 4.4 第 57–104 行：配置与 `from_env()`
+### 4.4 第 60–113 行：配置与 `from_env()`
 
-字段一共七个（第 65–72 行）：
+字段一共七个（第 68–76 行）：
 
 | 字段 | 默认 | 用途 |
 | --- | --- | --- |
@@ -270,7 +273,7 @@ class DeepSeekError(RuntimeError):
 | `temperature` | `0.8` | 0 最稳，越高越飘 |
 | `max_tokens` | `180` | 单次回复上限，也是成本上限 |
 | `timeout_seconds` | `20.0` | 网络阻塞的最长时间 |
-| `min_interval_seconds` | `600` | 冷却；实际由 `DialogueEngine` 执行 |
+| `min_interval_seconds` | `0` | 冷却；0=不限制，设 600 才每 10 分钟一次；由 `DialogueEngine` 执行 |
 
 ```python
 @property
@@ -292,9 +295,17 @@ api_key = os.getenv("DEEPSEEK_API_KEY") or os.getenv("API_KEY") or None
 
 ```python
 try:
-    min_interval = max(0, int(os.getenv("DEEPSEEK_MIN_INTERVAL_SECONDS", "600")))
+    min_interval = max(
+        0,
+        int(
+            os.getenv(
+                "DEEPSEEK_MIN_INTERVAL_SECONDS",
+                str(DEFAULT_MIN_INTERVAL_SECONDS),
+            )
+        ),
+    )
 except ValueError:
-    min_interval = 600
+    min_interval = DEFAULT_MIN_INTERVAL_SECONDS
 
 try:
     timeout = max(3.0, float(os.getenv("DEEPSEEK_TIMEOUT_SECONDS", "20")))
@@ -302,14 +313,15 @@ except ValueError:
     timeout = 20.0
 ```
 
-- `int("十分钟")` 会抛 `ValueError`，兜底回 600；
+- 默认字符串是 `str(DEFAULT_MIN_INTERVAL_SECONDS)`，也就是 `"0"`；不设环境变量时不会冷却；
+- `int("十分钟")` 会抛 `ValueError`，兜底回 `DEFAULT_MIN_INTERVAL_SECONDS`（0）；
 - `max(0, ...)` 防止有人写负数，把冷却变成"永远允许"；
 - `max(3.0, ...)` 防止超时写成 0，导致请求必然失败；
-- 注意这里**没有**对环境变量做去空格，`" 600 "` 会让 `int()` 失败并静默回到默认值。这是可以接受的保守行为。
+- 注意这里**没有**对环境变量做去空格，`" 600 "` 会让 `int()` 失败并静默回到 0——想限制花费时，环境变量不要带空格。
 
 `from_env()` 只设置了 api_key / base_url / model / 冷却 / 超时，**没有**从环境变量读 temperature 和 max_tokens。想改这两个，目前只能改代码或自己构造 `DeepSeekConfig`。
 
-### 4.5 第 107–112 行：URL 到底补不补
+### 4.5 第 116–121 行：URL 到底补不补
 
 ```python
 def _chat_completions_url(base_url: str) -> str:
@@ -331,7 +343,7 @@ def _chat_completions_url(base_url: str) -> str:
 
 这个函数让"复制粘贴官方 base_url"和"复制粘贴完整 endpoint"都不会出错。局限是它只认这一种后缀；如果网关的路径是 `/v1/chat/completions?api-version=...`，就会拼错。遇到这种情况，把完整 URL 写进 `DEEPSEEK_BASE_URL` 也救不了，需要改代码。
 
-### 4.6 第 115–167 行：`deepseek_chat()`，一次真正的 HTTP
+### 4.6 第 124–176 行：`deepseek_chat()`，一次真正的 HTTP
 
 这是全文件唯一会花钱的函数。
 
@@ -446,7 +458,7 @@ return text
 
 > **再次强调：这个函数是阻塞的。** `urlopen` 这一行可能停 20 秒。主线程调用 = 窗口卡死 20 秒。`dialogue_engine.py` 的 docstring 和 `game/world.py` 的 `threading.Thread` 就是为这件事存在的。
 
-### 4.7 第 170–187 行：单行化与截断
+### 4.7 第 179–196 行：单行化与截断
 
 ```python
 def clean_text(value: object) -> str:
@@ -463,7 +475,7 @@ def clean_text(value: object) -> str:
 - `.strip()` 去前后空白。
 - `.strip('"“”「」')` 会从两端反复剥掉这些引号字符，所以 `「“你好”」` 会变成 `你好`。它**不**处理英文单引号 `'`、书名号 `『』`，也不动句子中间的引号。
 
-为什么必须压成一行？对话框虽然会按像素自动换行（`game/ui.py:53` 的 `wrap_text`），但它把 `\n` 当**强制分段**：模型如果返回"嗯。\n\n海风不错。"，你会得到一行半截 + 一个空行，排版很参差。另外事件要写进 JSONL，一条事件必须占一行。入口处统一压平，后面所有环节都省心。
+为什么必须压成一行？对话框虽然会按像素自动换行（`game/ui.py:90` 的 `wrap_text`），但它把 `\n` 当**强制分段**：模型如果返回"嗯。\n\n海风不错。"，你会得到一行半截 + 一个空行，排版很参差。另外事件要写进 JSONL，一条事件必须占一行。入口处统一压平，后面所有环节都省心。
 
 ```python
 def clip(text: str, limit: int) -> str:
@@ -477,7 +489,7 @@ def clip(text: str, limit: int) -> str:
 
 边界：`limit=1` 时会得到 `text[:1] + "…"`，也就是 2 个字符，超过了 1。这个函数在项目里只被 `24/80/150` 这样的值调用，碰不到这个边界；如果你要复用，记得 `limit >= 2`。
 
-### 4.8 第 190–214 行：事件是这一层的产品
+### 4.8 第 199–223 行：事件是这一层的产品
 
 ```python
 def make_event(
@@ -514,7 +526,7 @@ def event_to_jsonl(event: Event) -> str:
 - `separators=(",", ":")`：去掉 `json.dumps` 默认的 `", "` 和 `": "` 空格。一行一条，体积小，肉眼仍然能读。
 - 结果不带换行；换行由调用方 `handle.write(... + "\n")` 补（`dialogue_engine.py:266`）。这样函数本身只负责"一条"，不负责"追加"。
 
-### 4.9 第 222–259 行：不花钱的摘要
+### 4.9 第 231–268 行：不花钱的摘要
 
 历史长了会烧 token，但"把老对话全带上"通常没必要。`summarize_events` 用纯本地计算做压缩：
 
@@ -571,7 +583,7 @@ return "\n".join(
 
 单条截 80 字。这里的 `\n` 是**prompt 内部的换行**，完全没问题——我们要求的是"模型输出"单行，不是"发给模型的文本"单行。这两个概念经常被混淆。
 
-### 4.10 第 262–339 行：`build_messages()`，缓存友好的拼装
+### 4.10 第 271–357 行：`build_messages()`，缓存友好的拼装
 
 这是全文件的核心。结构如下：
 
@@ -579,7 +591,7 @@ return "\n".join(
 [0] system  render_stable_card(character)          ← 永远逐字不变
 [1] system  动态状态 + 最近经历 + 场景 + 摘要 + 最近对话 + 输出要求
 [2] system  [对话对象]（仅玩家主动说话时）
-[3] user    "玩家说：..." 或 "现在轮到你开口..."
+[3] user    "玩家原话" 或 "现在轮到你开口..."
 ```
 
 **第一条：稳定卡。**
@@ -604,9 +616,10 @@ dynamic_lines.extend([
     "[最近对话]",
     _format_recent_events(recent),
     "[这次开口的要求]",
-    "只输出一句中文台词，像在渔夫小镇里随口说话。",
-    "不要旁白、不要加引号、不要解释设定，也不要复述角色卡。",
-    "台词要能听出你的说话风格、当前心情和最近经历，控制在 100 字以内。",
+    "你是渔夫镇的居民，不是客服、旁白或设定朗读器；像真人闲聊一样，直接回应用户最后说的那句话。",
+    "可以自然聊现实世界的常识（城市、食物、旅行、天气等）。遇到没听过、没见过的东西，坦率承认或好奇反问，不要硬扯回潮汐、木料、颜料或鱼摊。",
+    "不要每次都汇报心情、最近经历或怪癖；只有和话题自然相关时才提。回答 1～3 句，口语化，控制在 100 字以内。",
+    "不要旁白、不要舞台提示、不要加引号、不要复述角色卡，也不要提到自己是 AI 或正在扮演角色。",
 ])
 ```
 
@@ -618,6 +631,15 @@ dynamic_lines.extend([
 4. 最后才是输出要求（紧挨着 user 消息，约束力最强）。
 
 `latest_life_event` 取 `character.life_events[-1].description`，没有经历时给一句"最近没有特别的事。"
+
+**为什么改成"自然接话"而不是"演设定"？**
+
+旧 prompt 要求每句都体现说话风格、当前心情和最近经历，还默认角色对现实世界封闭。模型为了满足要求，只能把状态逐项念出来；玩家问"上海在哪""北京烤鸭"，也容易被硬扯回潮汐、木料和鱼摊——看起来就像套模板。现在的约束是：
+
+- 先直接回应玩家最后那句话，1～3 句、100 字以内；
+- 现实常识可以聊，不知道就承认或反问，不强行回到小镇话题；
+- 心情、经历、怪癖只在自然相关时才带一句，不逐句汇报；
+- 不要旁白、舞台提示、引号、角色卡复述，也不要自称 AI。
 
 **为什么这样能省钱？**
 
@@ -636,37 +658,56 @@ messages = [{"role": "system", "content": f"现在是 {datetime.now()}。\n" + s
 
 ```python
 if player_text:
-    messages.append({"role": "system", "content": "[对话对象] 玩家（刚来镇上的渔夫）正在直接和你说话。只回应玩家，不要旁白、不要解释设定。"})
-    messages.append({"role": "user", "content": f"玩家说：{player_text}\n请用一句中文台词回应，保持你的说话风格、当前心情和最近经历，100 字以内。"})
+    messages.append({
+        "role": "system",
+        "content": (
+            "[对话对象] 玩家（刚来镇上的渔夫）正在和你闲聊。"
+            "只回应玩家这句话，不要旁白、不要解释设定。"
+        ),
+    })
+    messages.append({"role": "user", "content": player_text})
 else:
-    messages.append({"role": "user", "content": f"现在轮到你（{character.identity.name}）开口，只说这一句。"})
+    messages.append({
+        "role": "user",
+        "content": f"现在轮到你（{character.identity.name}）开口，只说这一句。",
+    })
 ```
 
-- 有玩家台词：加一条 system 明确"对话对象是谁"，再用 user 把玩家的话原样放进去。
+- 有玩家台词：加一条 system 明确"对话对象是谁"，再用 user 把玩家的话**原样**放进去，不再拼"玩家说：……请用一句台词回应"。
 - 没有玩家台词：只给一句"轮到你开口"，用于 NPC 自言自语或主动搭话的场景。目前游戏里主要走的是有 `player_text` 的分支。
 
-**一个值得注意的重复**：`say()` 会先把玩家事件追加进 `self.events`，再调用 `build_messages`。所以玩家这句话会同时出现在"[最近对话]"和最后的 user 消息里。
+**当前玩家发言不再重复。** `say()` 会先把玩家事件追加进 `self.events`，再调用 `build_messages`；如果直接把 `recent_events` 交给 `compact_context`，玩家这句话会同时出现在"[最近对话]"和 user 消息里。现在 `build_messages` 会先检查最后一条事件：
 
-这不是 bug：
+```python
+history = list(recent_events)
+if player_text and history:
+    last = history[-1]
+    if (
+        last.get("speaker") == "你"
+        and str(last.get("text", "")).strip() == player_text.strip()
+    ):
+        history = history[:-1]
+summary, recent = compact_context(history, history_limit)
+```
 
-- "[最近对话]"让模型看到**对话流**（上一句是谁说的、气氛如何）；
-- user 消息是**这次必须回应的指令**，权重更高。
+这样既保留了更早的对话流，又让本轮玩家发言只以 `user` 消息出现一次，避免模型看到两遍同一句话。`tests/test_dialogue.py` 的 `test_build_messages_does_not_duplicate_current_player_line` 锁住了这个行为。
 
-代价是十几到几十个 token。如果你在意，可以在构造 recent 时排除最后一条玩家事件，但要想清楚"模型还能不能理解上下文"。
+**输出要求为什么要写四行？**
 
-**输出要求为什么要写三行？**
+模型的默认行为是"helpful assistant"：它会解释、会加旁白、会写"（他抬起头）"，也容易把角色卡逐项复述出来。四行要求分别封死：
 
-模型的默认行为是" helpful assistant "：它会解释、会加旁白、会写"（他抬起头）"。三行要求分别封死：
-
-1. 只输出一句中文台词；
-2. 不要旁白、引号、设定解释、角色卡复述；
-3. 长度和风格约束。
+1. 只回应玩家最后那句话，不把设定朗读出来；
+2. 允许现实常识，不强行把话题扯回渔夫镇；
+3. 不逐句汇报心情/经历/怪癖，长度 1～3 句、100 字以内；
+4. 不要旁白、舞台提示、引号、角色卡复述或 AI 自述。
 
 即使这样，仍然需要 `clean_text` 兜底——**prompt 是请求，不是保证。**
 
-### 4.11 第 346–462 行：没有网络时，台词从哪来
+### 4.11 第 364–474 行：没有网络时，台词从哪来
 
-本地模板不是随机句库。它读取角色数据，按规则拼装。
+本地模板不是随机句库。它读取角色数据，按规则拼装：`speech_style.length`、`speech_style.quirks`（经 `_quirk_flavor` 变成口头禅）、`state.mood`、`state.current_goal`、最近一条 `life_event`、上一位说话人，以及玩家刚说的话。
+
+和旧版相比，它**不再使用 `speech_style.tone` 的固定开场白**，也不再以"你问 X 啊……我现在的感觉就是……"这种统一句式播报心情；`mood` 和 `latest` 只在 `verbose` / `normal` 的个别变体里自然出现。
 
 **怪癖映射。**
 
@@ -706,67 +747,90 @@ index = (len(recent_events) + sum(ord(ch) for ch in character.id)) % 3
 
 于是：**同样的角色 + 同样的历史长度 + 同样的输入，永远得到同一句。** 这就是为什么离线台词可以被测试断言，也不会每帧刷新时乱跳。随着对话进行，事件每次加 2 条，`% 3` 的结果按 2 循环，所以台词会换，但不是随机换。
 
-**话题开头。**
+**三种开场：玩家刚说话 / 有历史 / 没历史。**
 
 ```python
 if player_text:
-    ask = clip(player_text, 14)
-    topic_variants = [f"你问“{ask}”啊", f"“{ask}”这话", f"说到“{ask}”"]
+    ask = clip(player_text, 18)
+    if style.length == "terse":
+        variants = [
+            f"“{ask}”啊。还行。眼下只惦记着{goal}。",
+            f"嗯，“{ask}”。{flavor}手头还得{goal}。",
+            f"“{ask}”……这事一两句说不清。眼下得先{goal}。",
+        ]
+    elif style.length == "verbose":
+        variants = [
+            f"你问“{ask}”啊。说实话，我这两天{mood}，脑子里总绕着{latest}。眼下还得先{goal}。",
+            f"“{ask}”这话让我停了半拍。{flavor}最近总想起{latest}，等{goal}，回头细聊。",
+            f"说到“{ask}”，{flavor}这两天心里{mood}，手头还得先{goal}。",
+        ]
+    else:
+        variants = [
+            f"“{ask}”啊。{flavor}我这两天{mood}，正惦记着{goal}呢。",
+            f"你问“{ask}”——{flavor}最近总想起{latest}，等{goal}，回头细聊。",
+            f"“{ask}”嘛，{flavor}眼下得先{goal}，别的还没顾上。",
+        ]
 elif last:
-    topic_variants = [...]
+    speaker = last.get("speaker", "有人")
+    topic = topic_variants[index]
+    variants = [
+        f"{topic}，{flavor}我眼下还得先{goal}。",
+        f"{topic}啊。我这两天{mood}，等{goal}再说。",
+        f"{topic}我听见了。{flavor}手头还得先{goal}。",
+    ]
 else:
-    topic_variants = ["码头上还没什么动静", ...]
+    variants = [
+        f"{flavor}我正忙着{goal}，一时走不开。",
+        f"这两天{mood}，心里惦记着{goal}。",
+        f"码头也没什么新鲜事，我得先{goal}。",
+    ]
 ```
 
-优先级：玩家刚说话 > 最近有别人说话 > 什么都没发生。玩家的话截到 14 字，避免开头太长。
+优先级：玩家刚说话 > 最近有别人说话 > 什么都没发生。
 
-**语气 opener。**
+- `player_text` 分支先把玩家的话截到 18 字，再按 `style.length` 选三套变体之一；每句都先接一下玩家的问话，再自然落到目标、心情或最近经历上。
+- `last` 分支取最近一条"不是自己说的"事件，用 `speaker` 拼出"接着 X 刚才的话头 / 说到 X 刚才提的事 / X 刚才那句话"三种过渡。
+- `else` 分支没有历史可接，只报眼前的事，不再强行塞入"最近经历"。
 
-```python
-tone_open = {
-    "blunt": "直说吧，",
-    "warm": "你问这个，我就直说啦——",
-    "sarcastic": "呵，",
-    "neutral": "嗯，",
-}.get(style.tone, "嗯，")
-```
+**为什么不再用固定语气开场？**
 
-数据里只该出现这四种 `tone`；出现别的值时用 `"嗯，"` 兜底。
+旧版有一张 `tone_open` 表：`blunt → "直说吧，"`、`sarcastic → "呵，"`……每个角色每句话都先套同一个前缀，再套同一套"心里 X，最近总想起 Y"。这就是离线台词读起来像模板的来源。现在 `tone` 仍留在角色卡里供 DeepSeek 参考，但离线模板只按 `length` 分档，用 `flavor`（怪癖）和 `goal` / `mood` / `latest` 的少量组合保持区分度。
 
 **长度分档。**
 
 | `style.length` | 风格 | 模板长度 |
 | --- | --- | --- |
-| `terse` | 短句、断句多 | 两句以内 |
-| `normal` | 三句左右 | 会带上 goal |
-| `verbose` | 长句、比喻多 | 三到四句，带"想一层""调匀颜色"这类铺陈 |
+| `terse` | 短句、断句多 | 两句以内，直接落到眼前目标 |
+| `normal` | 两到三句 | 带口头禅和目标，个别变体提最近经历 |
+| `verbose` | 三到四句 | 用 mood、latest 铺陈，再落到目标 |
 
 最后：
 
 ```python
-return clip(variants[index], 150)
+return clip(variants[index], 100)
 ```
 
-上限 150 字。比 prompt 里要求的"100 字以内"宽一点——模板是死拼出来的，截到 100 容易把"目标"或"最近经历"整段切掉。对话框能自动换行，150 字仍可读。
+上限从 150 改成 100。原因不是 token，而是界面：大立绘会把正文区挤窄，在陈海生/林小满旁边只剩约 4 行高度；100 字正好向 API 的输出要求看齐，也不会被对话框的自动省略截断。`game/ui.py` 的 `limit_text_lines()` 还会再兜一层底：回声最多 2 行，正文按剩余高度截断并加省略号。
 
-### 4.12 第 465–485 行：`greeting_line()`，永远免费
+### 4.12 第 477–499 行：`greeting_line()`，永远免费
 
 ```python
 def greeting_line(character: Character) -> str:
-    mood = character.state.mood or "平静"
     goal = (character.state.current_goal or "手头的事").rstrip("。")
     style = character.personality.speech_style
     pronoun = "她" if character.identity.gender == "女" else "他"
 
     if style.length == "terse":
-        return f"（{pronoun}看了你一眼，情绪是{mood}。）有事？我正惦记着{goal}。"
+        return f"（{pronoun}抬眼看你。）有事？我还得先{goal}。"
     if style.length == "verbose":
         return (
-            f"（{pronoun}把手里的东西放下。）你来得正好。我这两天{mood}，"
-            f"脑子里一直绕着{goal}。"
+            f"（{pronoun}放下手里的活。）你来得正好。"
+            f"我正惦记着{goal}，一时走不开。"
         )
-    return f"（{character.identity.name}朝你点点头。）我正忙着{goal}，心里{mood}。"
+    return f"（{character.identity.name}朝你点点头。）来啦？我正忙着{goal}呢。"
 ```
+
+招呼语里不再出现"情绪是{mood}""心里{mood}"这类旁白，只保留一个动作和眼前的目标，避免刚打开对话框就像在读状态表。
 
 为什么第一句永远本地：
 
@@ -774,7 +838,7 @@ def greeting_line(character: Character) -> str:
 - 玩家还没开口，没必要先花一次 token；
 - 真正的调用留给玩家开口之后：1/2/3 固定选项，或自由输入框按 Enter 提交的文字（两者都进入 `World._start_reply(player_text)`）。
 
-`game/ui.py:170` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和第 174 行的注释"玩家刚走过来，应该马上能选话题"对上了。
+`game/ui.py:231` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和第 183 行的注释"玩家刚走过来，应该马上能选话题"对上了。
 
 注意 `terse` 分支连名字都不提，只用"她/他"，这是刻意的：陈海生这种寡言的人，不会先自报家门。性别不是"女"就一律用"他"，包括数据里可能出现的空字符串。
 
@@ -784,11 +848,11 @@ def greeting_line(character: Character) -> str:
 | --- | --- | --- |
 | 没有 `DEEPSEEK_API_KEY` | `config.enabled` / 引擎 `_api_allowed` | 永远本地模板 |
 | `FISHERMAN_OFFLINE=1` / `DEEPSEEK_OFFLINE=1` | `dialogue_engine.__init__` | 强制本地模板 |
-| 同一角色 10 分钟一次 | `dialogue_engine._api_allowed` + `api_state.json` | 冷却期内本地模板 |
-| 请求失败降级 | `say()` 的 `except Exception` | 失败也有一句台词，且冷却已记 |
+| 冷却间隔（默认 0，可设 600 秒） | `dialogue_engine._api_allowed` + `api_state.json` | 默认不拦截；设了间隔才在冷却期内本地模板 |
+| 请求失败降级 | `say()` 的 `except Exception` | 失败也有一句台词，且尝试时间已记 |
 | 招呼语 | `greeting_line()` | 0 token，瞬间显示 |
 
-`llm.py` 自己只守第一道（没 key 就抛异常），其余都在引擎。这就是"职责分开"：**这一层不决定花不花钱，只决定怎么花。**
+默认 `min_interval_seconds=0`，有 Key 时每次玩家开口都会真实调用，不会聊到第二句突然变回模板；只有显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`（或给 `DialogueEngine` 传 `min_interval_seconds=600`）才启用 10 分钟冷却。`llm.py` 自己只守第一道（没 key 就抛异常），其余都在引擎。这就是"职责分开"：**这一层不决定花不花钱，只决定怎么花。**
 
 ### 4.14 四个常见坑
 
@@ -826,7 +890,7 @@ content = f"现在是 {datetime.now():%H:%M:%S}\n" + render_stable_card(c)
 
 ### 4.15 如果你来重构，我会先动这三处
 
-1. **统一配置来源。** `DEFAULT_HISTORY_LIMIT = 20` 和 `settings.HISTORY_LIMIT = 20` 是两份；`settings.MIN_API_INTERVAL_SECONDS = 600` 则完全没被用到（引擎用的是 `DeepSeekConfig` 的默认值）。可以引入一个不 import pygame 的 `config_defaults.py`，让 `llm.py` 和 `settings.py` 都从那里取值。这是"重复"和"依赖干净"之间的第三种解法。
+1. **统一配置来源。** `DEFAULT_HISTORY_LIMIT = 20` 和 `settings.HISTORY_LIMIT = 20` 是两份；`settings.MIN_API_INTERVAL_SECONDS = 0` 也仍然没被用到（引擎用的是 `DeepSeekConfig` 的默认值）。可以引入一个不 import pygame 的 `config_defaults.py`，让 `llm.py` 和 `settings.py` 都从那里取值。这是"重复"和"依赖干净"之间的第三种解法。
 2. **给 `ChatFn` 一个协议，而不是裸 `Callable`。** 现在 `chat_fn` 的签名靠约定；可以定义 `class ChatBackend(Protocol): def __call__(self, messages, config) -> str: ...`，再加一个 `FakeChat` 供测试。类型检查器能更早发现"参数顺序写反"。
 3. **把"输出清洗"从 HTTP 层拆出来。** `deepseek_chat` 同时负责传输、解析、清洗，职责偏多。可以拆成 `_post_json()` / `_extract_content()` / `clean_text()`，这样换供应商时只改前两个，清洗规则仍然只有一份。
 
@@ -839,8 +903,8 @@ content = f"现在是 {datetime.now():%H:%M:%S}\n" + render_stable_card(c)
 - **输入**：`os.environ`
 - **返回**：新的 frozen 配置
 - **读取**：`DEEPSEEK_API_KEY` / `API_KEY`、`DEEPSEEK_BASE_URL` / `API_BASE`、`DEEPSEEK_MODEL`、`DEEPSEEK_MIN_INTERVAL_SECONDS`、`DEEPSEEK_TIMEOUT_SECONDS`
-- **异常**：数字解析失败不抛，静默回默认值
-- **边界**：空字符串等同于没设置；temperature / max_tokens 不从环境变量读
+- **异常**：数字解析失败不抛，静默回默认值（冷却回 `0`，超时回 `20.0`）
+- **边界**：空字符串等同于没设置；temperature / max_tokens 不从环境变量读；冷却默认不限制
 
 ### `_chat_completions_url(base_url: str) -> str`
 
@@ -898,13 +962,14 @@ content = f"现在是 {datetime.now():%H:%M:%S}\n" + render_stable_card(c)
 - **输入**：角色、历史、可选玩家台词、历史上限
 - **返回**：2–4 条消息的列表
 - **副作用**：无
-- **保证**：`messages[0]["content"] == render_stable_card(character)`，且与历史无关
-- **边界**：`player_text=""` 会走"请开口"分支；玩家台词不做长度截断（依赖调用方）
+- **保证**：`messages[0]["content"] == render_stable_card(character)`，且与历史无关；当前 `player_text` 会从历史末尾去掉，只作为 `user` 消息出现一次
+- **边界**：`player_text=""` 会走"请开口"分支；玩家台词不做长度截断（依赖调用方）；只去掉与 `player_text` 相同的最后一条"你"事件
+- **提示词**：允许聊现实世界常识，要求自然接话、不逐句汇报心情/经历/怪癖、1～3 句且 100 字以内
 
 ### `offline_reply(character, recent_events, *, player_text=None) -> str`
 
 - **输入**：角色、历史、可选玩家台词
-- **返回**：一句本地拼装的台词，最多 150 字
+- **返回**：一句本地拼装的台词，最多 100 字
 - **副作用**：无，不发网络请求
 - **确定性**：同一角色 + 同一历史长度 + 同一输入 → 同一句
 - **边界**：没有 `life_events`、没有 `current_goal`、没有怪癖都有兜底文案
@@ -926,7 +991,7 @@ content = f"现在是 {datetime.now():%H:%M:%S}\n" + render_stable_card(c)
 | 我 **不** import | `settings.py` | 避免把 pygame 拖进来；默认值自己写一份 |
 | 我 **不** import | `pygame` | 这一层永远能在无窗口环境运行 |
 | 调用我 | `dialogue_engine.py` | `build_messages` / `deepseek_chat` / `offline_reply` / `make_event` / `event_to_jsonl` / `greeting_line` |
-| 调用我 | `tests/test_dialogue.py` | 测 `build_messages` 的稳定前缀，以及引擎的离线、冷却、降级 |
+| 调用我 | `tests/test_dialogue.py` | 测 `build_messages` 的稳定前缀/去重/现实常识提示、默认冷却，以及离线台词长度和引擎降级 |
 | 数据来源 | `data.py` | 提供 `id`、`identity.name`、`quirks`、`mood`、`life_events` |
 | 下游 | `game/ui.py` | 消费 `Reply.text` / `via_api` / `reason`，不关心 prompt |
 
@@ -996,7 +1061,7 @@ Invoke-RestMethod -Uri https://api.deepseek.com/chat/completions -Method Post -H
 
 目标：让某个角色在离线时多说一句有辨识度的话。
 
-在 `_QUIRK_FLAVORS`（第 348 行）里加一条：
+在 `_QUIRK_FLAVORS`（第 366 行）里加一条：
 
 ```python
 _QUIRK_FLAVORS = (
@@ -1139,14 +1204,14 @@ llm.py = 只说话，不画图，不决定花不花钱
     [0] system  render_stable_card   ← 逐字不变，命中前缀缓存
     [1] system  动态：mood/goal/经历/摘要/最近对话/输出要求
     [2] system  [对话对象]（玩家主动说话时）
-    [3] user    玩家说：... / 现在轮到你开口
+    [3] user    玩家原话 / 现在轮到你开口
   deepseek_chat
     urllib POST {base}/chat/completions
     payload: model/messages/temperature/max_tokens/stream=False
     失败 → DeepSeekError（HTTP / 网络 / 格式 / 空台词）
   降级
-    offline_reply → 读 length/tone/mood/goal/经历/上一位说话人
-    greeting_line → 永远本地，0 token，瞬间显示
+    offline_reply → 读 length/quirks/mood/goal/经历/上一位说话人，最多 100 字
+    greeting_line → 永远本地，0 token，瞬间显示，不播报心情
 
 三条硬规则：
   1. text 必须单行、非空
@@ -1159,8 +1224,8 @@ llm.py = 只说话，不画图，不决定花不花钱
 成本四条：
   没 key → 离线
   FISHERMAN_OFFLINE=1 → 离线
-  10 分钟冷却（引擎管）→ 离线
-  请求失败 → 离线，且冷却已记
+  冷却间隔（引擎管，默认 0 不限制；设 600 才 10 分钟一次）→ 冷却中离线
+  请求失败 → 离线，且尝试时间已记
 ```
 
 下一篇：[`dialogue_engine.py`](06-dialogue_engine.md)——谁来决定这次到底花不花钱。

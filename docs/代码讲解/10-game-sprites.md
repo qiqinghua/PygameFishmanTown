@@ -21,7 +21,7 @@
 1. 给我一个想去的脚底位置，这里能不能站？（`_can_stand`）
 2. 给我一块画布和摄像机，我长什么样？（`draw`）
 
-删掉它会怎样？`world.py` 无法创建玩家和 NPC，游戏起不来；`ui.py` 的对话框也拿不到 `npc.frames` 画头像。
+删掉它会怎样？`world.py` 无法创建玩家和 NPC，游戏起不来；`ui.py` 的对话框也拿不到 `npc.frames` 作为缺少立绘时的回退头像。
 
 ---
 
@@ -171,7 +171,7 @@ class Actor:
 | `moving` | 这一帧是否在走 | 决定动画推进还是归零 |
 | `anim_time` | 走了多少秒 | 算 `frame` |
 | `frame` | 0=站立，1/2=迈步 | 取帧 |
-| `frames` | `{方向: [Surface, Surface, Surface]}` | 绘制、头像 |
+| `frames` | `{方向: [Surface, Surface, Surface]}` | 地图绘制；缺少大立绘时的回退头像 |
 
 `speed` 用 keyword-only（`*` 后面），避免 `Actor("a", "b", 1, 2, 3)` 这种看不出第五个参数是什么的调用。
 
@@ -513,7 +513,7 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 | 我调用地图 | `game/tilemap.py:610` | `rect_walkable(feet)` |
 | 我被排序 | `game/world.py:269-273` | 按 `base_y` |
 | 我被绘制 | `game/world.py:275-277` | `item.draw(screen, camera)` |
-| 我服务 UI | `game/ui.py:381` | 对话框头像取 `npc.frames["down"][0]` |
+| 我服务 UI | `game/ui.py:449-455` | 缺少大立绘时，对话框回退头像取 `npc.frames["down"][0]` |
 
 **坐标契约**：世界坐标、脚底中心、y 向下增大。`World` 创建角色时写的是：
 

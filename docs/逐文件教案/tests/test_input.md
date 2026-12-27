@@ -10,7 +10,7 @@
 
 `test_prepare_input_disables_text_input` 检查启动后内部状态为假；`test_enable_then_disable` 检查开关顺序；`test_focus_event_does_not_detach_while_typing` 模拟输入期间调用分离并断言返回假、状态仍真，`finally` 确保清理；`test_place_ime_window_accepts_rect` 只验证传入 `Rect(10,10,200,30)` 不抛异常。
 
-`DialogueInputTests`（8 个用例）用 dummy 驱动下的 `DialogueBox` 和真实 `World` 测自由输入：按 `T`/`Enter` 打开输入框并调用 `enable_ime()`；`TEXTINPUT` 累积草稿、`Enter` 返回 `("say", text)` 并调用 `disable_ime()`；`TEXTEDITING` 拼写期间 `Backspace`/`Enter` 不误删不发送，`Esc` 先清拼写再退出输入框；过滤换行并限制 `MAX_INPUT_CHARS=80`；打字机未完成时按 `T` 先补全；长文本加拼写提示的 `draw()` 冒烟；`World.handle_event` 把 `KEYDOWN` 与 `TEXTINPUT` 路由到 `_start_reply()`。
+`DialogueInputTests`（10 个用例）用 dummy 驱动下的 `DialogueBox` 和真实 `World` 测自由输入与立绘/截断：按 `T`/`Enter` 打开输入框并调用 `enable_ime()`；`TEXTINPUT` 累积草稿、`Enter` 返回 `("say", text)` 并调用 `disable_ime()`；`TEXTEDITING` 拼写期间 `Backspace`/`Enter` 不误删不发送，`Esc` 先清拼写再退出输入框；过滤换行并限制 `MAX_INPUT_CHARS=80`；打字机未完成时按 `T` 先补全；长文本加拼写提示的 `draw()` 冒烟；遍历四位居民验证 `assets/portraits/{id}.png` 能经 `load_portrait()` 加载并 `draw()`、缺失 id 返回 `None`（触发像素头像回退）；`limit_text_lines(80 字, 460px, 2 行)` 返回 2 行且末行以 `…` 结尾；`World.handle_event` 把 `KEYDOWN` 与 `TEXTINPUT` 路由到 `_start_reply()`。
 
 这些测试访问 `_text_input_active` 私有变量，因此与实现耦合；它们证明的是模块状态、输入框事件状态机和 `World` 接线，不证明真实候选窗口出现或真实输入法事件顺序。Windows 手工测试应包括打开输入、中文组合、窗口失焦再聚焦、发送/取消及关闭输入后 WASD 恢复移动。
 

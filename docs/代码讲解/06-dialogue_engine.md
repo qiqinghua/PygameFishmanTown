@@ -7,7 +7,7 @@
 > 读完后你应该能回答：
 > - 为什么 `say()` 必须在后台线程里调用，而它自己又加了一把锁？
 > - 为什么"记录调用时间"要放在发请求**之前**？
-> - 关掉游戏再打开，为什么 10 分钟冷却还在？
+> - 冷却默认是 0（不限制），什么情况下才会触发 `min-interval`？为什么设置了间隔后重启仍然生效？
 > - 对话日志里多写一个字段，会在哪里出问题？
 
 ---
@@ -128,7 +128,7 @@ class Reply:
 allowed, reason = self._api_allowed(character)
 ```
 
-`reason` 不是给日志看的，是给**玩家**看的。UI 会把它翻译成"10 分钟冷却中，本次用本地模板"这类人话。没有它，你只知道"这次没调 API"，不知道是没 key、被强制离线，还是冷却。
+`reason` 不是给日志看的，是给**玩家**看的。UI 会把它翻译成"冷却中，本次用本地模板"这类人话。没有它，你只知道"这次没调 API"，不知道是没 key、被强制离线，还是冷却。
 
 ---
 
@@ -153,7 +153,7 @@ allowed, reason = self._api_allowed(character)
 | 244–250 | `cooldown_remaining()` | 给 UI 的剩余秒数 |
 | 256–269 | `_append_event()` | 内存裁剪 + 追加 JSONL |
 | 271–304 | `_load_events()` | 启动时读最近 60 行 |
-| 306–318 | `_load_api_state()` | 重启后仍记得冷却 |
+| 306–318 | `_load_api_state()` | 重启后仍记得上次调用时间（间隔 > 0 时冷却生效） |
 | 320–327 | `_save_api_state()` | 写回冷却时间 |
 
 ---
@@ -285,9 +285,9 @@ self.min_interval_seconds = max(
 
 - `Path(...)` 让字符串和 `Path` 都能传；
 - `history_limit` 至少 1，防止 0 导致 prompt 里没有任何历史；
-- 冷却的优先级：显式参数 > 配置（配置又来自环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`）> 600。
+- 冷却的优先级：显式参数 > 配置（配置又来自环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`）> `llm.DEFAULT_MIN_INTERVAL_SECONDS`（默认 0，即不限制）。
 
-> **一个真实的不一致**：`settings.py:161` 定义了 `MIN_API_INTERVAL_SECONDS = 600`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:72` 的 `min_interval_seconds: int = 600`。两处都是 600，所以现在看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.12 节重构建议的第一条。
+> **一个真实的不一致**：`settings.py:165` 定义了 `MIN_API_INTERVAL_SECONDS = 0`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:50` 的 `DEFAULT_MIN_INTERVAL_SECONDS = 0` 和 `llm.py:76` 的 `min_interval_seconds: int = DEFAULT_MIN_INTERVAL_SECONDS`。两处默认值现在都是 0，所以看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.15 节重构建议的第一条。
 
 **加载历史与冷却。**
 
@@ -317,7 +317,7 @@ def api_enabled(self) -> bool:
     return self.config.enabled and not self.force_offline
 ```
 
-注意它**不考虑冷却**。所以右上角可能显示"DeepSeek 在线"，但这一轮仍然走本地模板——底部的 `reason` 会说明"10 分钟冷却中"。两个信息层次不同：
+注意它**不考虑冷却**。所以右上角可能显示"DeepSeek 在线"，但这一轮仍然走本地模板——标题区的 `reason` 会说明"冷却中，本次用本地模板"（仅当显式设置了冷却间隔，例如 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`）。两个信息层次不同：
 
 - `status_text`：后端**能力**（有没有 key、是否被强制离线）；
 - `Reply.reason`：这一轮**实际**发生了什么。
@@ -346,7 +346,7 @@ def greeting(self, character: Character) -> str:
     return greeting_line(character)
 ```
 
-纯委托。它**不写日志**，`tests/test_dialogue.py:98-102` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
+纯委托。它**不写日志**，`tests/test_dialogue.py:133-137` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
 
 ### 4.5 第 158–224 行：`say()`，一轮对话的五步
 
@@ -428,9 +428,11 @@ try:
 发请求 → 成功了才记时间
 ```
 
-原因：**失败也要占用冷却。** 如果网络断了、额度用完了、服务端 500，你肯定不希望玩家连点三次选项就重试三次、烧三次钱（有些失败其实已经到了服务端）。先把时间记上，失败就老老实实走本地模板，10 分钟后再试。
+原因：**失败也要占用冷却。** 如果网络断了、额度用完了、服务端 500，你肯定不希望玩家连点三次选项就重试三次、烧三次钱（有些失败其实已经到了服务端）。先把时间记上，失败就老老实实走本地模板；在设置了冷却间隔（例如 600 秒）时，要等过了这段时间才会再次尝试真实调用。
 
-代价也要说清楚：一次纯粹的网络抖动会浪费这个角色 10 分钟的"真实调用额度"。这是**用一点点可用性换成本确定性**，对一个小镇聊天游戏是合理的选择。
+注意默认 `min_interval_seconds = 0` 时，时间戳仍然会记录和落盘，但冷却判断永远不会拦截——这是为了不让玩家聊到第二句就突然退回模板。想做成本兜底时，显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`，此时失败也会占用这 10 分钟的额度。代价是一次纯粹的网络抖动会浪费这个角色的真实调用额度，这是**用一点点可用性换成本确定性**。
+
+`build_messages` 的调用仍在记录时间之后（`dialogue_engine.py:191-199`）；若哪天要重构，可以把纯本地的 prompt 拼装挪到记时间之前，避免拼装异常浪费冷却额度（见 4.15 节）。
 
 **第 5.5 步：异常统一降级。**
 
@@ -470,10 +472,10 @@ return Reply(reply_text, via_api, reason)
 **锁的范围。** 从玩家事件一直锁到返回，包含 20 秒的网络等待。这意味着同一个角色的第二个请求会在 `with self._lock` 那里**排队**，而不是被拒绝。等它拿到锁时：
 
 - 玩家事件照样写入；
-- 闸门看到刚刚更新的时间戳，返回 `min-interval`；
-- 它得到一句本地回复，不会再花钱。
+- 如果显式设置了冷却（`min_interval_seconds > 0`），闸门看到刚刚更新的时间戳，返回 `min-interval`，它得到一句本地回复，不会再花钱；
+- 如果使用默认的 `0`，闸门会再次放行，第二个请求真的会再调用一次 API——锁只保证**串行**，不负责省钱。
 
-所以即使 UI 的 `_pending` 判断失效，锁 + 冷却仍然能兜住"连点烧两份 token"。这是两道独立防线。
+所以默认配置下防连点主要靠 UI 的 `_pending`；若想多一道成本保险，就显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`。不要把"锁"和"冷却"当成同一个东西。
 
 ### 4.6 第 230–250 行：四种 reason
 
@@ -491,11 +493,11 @@ def _api_allowed(self, character: Character) -> tuple[bool, str]:
     return True, "api"
 ```
 
-| reason | 触发条件 | UI 文案（`game/ui.py:476`） |
+| reason | 触发条件 | UI 文案（`game/ui.py:552`） |
 | --- | --- | --- |
 | `offline-forced` | `FISHERMAN_OFFLINE` / `DEEPSEEK_OFFLINE` / 显式参数 | 已强制离线，本次用本地模板 |
 | `no-api-key` | 没有 key | 没有 API Key，本次用本地模板 |
-| `min-interval` | 距上次真实调用不足 `min_interval_seconds` | 10 分钟冷却中，本次用本地模板 |
+| `min-interval` | `min_interval_seconds > 0` 且距上次真实调用不足该秒数 | 冷却中，本次用本地模板 |
 | `api` | 允许，且请求成功 | 本次真实调用了 DeepSeek |
 
 顺序有意义：强制离线优先级最高（用户明确要求），其次是没有凭据（根本没能力），最后才是冷却（有能力但先等等）。
@@ -512,6 +514,7 @@ def cooldown_remaining(self, character_id: str) -> int:
 ```
 
 - 从没调用过 → 0；
+- `min_interval_seconds == 0`（默认）→ 永远是 0；
 - 已过冷却 → 0（`max` 防止负数）；
 - 还在冷却 → 向下取整的秒数；599.9 秒会显示 599。
 - 它**不检查** `force_offline` 或有没有 key。一个离线配置也可能算出"还有 300 秒"，因为时间戳是上次在线时留下的。UI 用之前要先看 `api_enabled`。
@@ -715,12 +718,12 @@ reply = self.engine.say(character, "你好")
 
 **坑 4：以为锁会让请求并行。**
 
-`say()` 里的锁覆盖整个 HTTP 请求。两个线程同时调用，第二个会**等**第一个完成，然后因为冷却走本地模板——不是并行发两个请求，也不是立刻失败。这是有意的：并行只会让账单翻倍，不会让游戏更好玩。
+`say()` 里的锁覆盖整个 HTTP 请求。两个线程同时调用，第二个会**等**第一个完成，然后再次判断闸门：如果显式设置了冷却（`min_interval_seconds > 0`），第二个会因为 `min-interval` 走本地模板；默认 `0` 时第二个会真的再发一次请求。锁保证的是**串行**，不是省钱——成本兜底要靠显式冷却或 UI 的 `_pending`。
 
 ### 4.12 如果你来重构，我会先动这三处
 
-1. **让 600 只有一个来源。** 现在 `settings.MIN_API_INTERVAL_SECONDS` 是死常量，真正生效的是 `llm.DEFAULT` / `DeepSeekConfig` 的默认值。可以把"默认值"抽到一个不依赖 pygame 的小模块，`settings.py` 和 `llm.py` 都从那里取；`DialogueEngine` 也不再需要"参数 > config > 硬编码"三层回退。
-2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 194–199 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费 10 分钟冷却。
+1. **让冷却默认值只有一个来源。** 现在 `settings.MIN_API_INTERVAL_SECONDS` 是死常量，真正生效的是 `llm.DEFAULT_MIN_INTERVAL_SECONDS` / `DeepSeekConfig` 的默认值（都是 0）。可以把"默认值"抽到一个不依赖 pygame 的小模块，`settings.py` 和 `llm.py` 都从那里取；`DialogueEngine` 也不再需要"参数 > config > 硬编码"三层回退。
+2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 194–199 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费冷却额度（显式设置冷却时）。
 3. **给持久化加一层校验和原子写。** `_load_events` 和 `_load_api_state` 都假设 JSON 根是对象；一行 `[1,2,3]` 就能让游戏启动失败。可以在 `json.loads` 后加 `if not isinstance(event, dict): continue`，状态文件加 `if not isinstance(raw, dict): return {}`；保存时用临时文件 + `os.replace`。再进一步，可以给文件加 `version` 字段，未来改格式时能识别旧数据。
 
 ---
@@ -802,9 +805,9 @@ reply = self.engine.say(character, "你好")
 | 创建我 | `game/world.py:49` | `DialogueEngine(self.characters.values())`，全默认 |
 | 调用我 | `game/world.py:168` | 在 `worker()` 后台线程里 `say()` |
 | 读我的结果 | `game/world.py:210-237` | 从 queue 取 `Reply`，转给对话框 |
-| 读我的状态 | `game/ui.py:616-628` | `api_enabled` / `status_text` / `last_reason` |
+| 读我的状态 | `game/ui.py:694-706` | `api_enabled` / `status_text` / `last_reason` |
 | 读我的历史 | `game/world.py:293` | `engine.recent(40)` 给历史记录层 |
-| 读我的原因 | `game/ui.py:763-773` | 把 reason 翻译成中文 |
+| 读我的原因 | `game/ui.py:841-851` | 把 reason 翻译成中文 |
 | 测试我 | `tests/test_dialogue.py` | 临时路径 + 假 chat_fn + 固定 clock |
 
 **接口契约（改之前先看这张表）：**
@@ -827,8 +830,8 @@ reply = self.engine.say(character, "你好")
 
 三个地方，从近到远：
 
-1. **对话框底部小字**（`game/ui.py:475-490`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
-2. **右上角 HUD**（`game/ui.py:609-628`）：`status_text` + `最近：...`。
+1. **对话框底部小字**（`game/ui.py:551-568`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
+2. **右上角 HUD**（`game/ui.py:687-706`）：`status_text` + `最近：...`。
 3. **控制台**：启动时打印后端；API 失败时打印 `[warn] DeepSeek 失败，改用本地模板：...`。
 
 ### 看日志尾部
@@ -956,7 +959,7 @@ def status_text(self) -> str:
 
 ### 练习 3（进阶）：给每个角色加"每天最多 N 次"
 
-目标：在 10 分钟冷却之外，再加一道日上限闸门，并持久化。
+目标：在可选冷却（`min_interval_seconds > 0` 时生效）之外，再加一道日上限闸门，并持久化。
 
 先想清楚三件事：
 
@@ -1001,7 +1004,7 @@ self._save_call_log()   # 单独文件，别混进 api_state.json
 <details>
 <summary>答案</summary>
 
-两者目的不同。`_pending` 是 UI 层的防抖：请求还没回来时，再按选项直接忽略，连"排队"都不发生。`_lock` 是引擎层的正确性保证：即使有别的调用方（另一个线程、未来的命令行工具）同时进来，也不会真的并发发两个请求。第二道防线在锁释放后会看到刚更新的时间戳，从而返回 `min-interval`，所以最坏情况也只是多写一条玩家事件和一句本地回复，不会多花 token。
+两者目的不同。`_pending` 是 UI 层的防抖：请求还没回来时，再按选项直接忽略，连"排队"都不发生。`_lock` 是引擎层的正确性保证：即使有别的调用方（另一个线程、未来的命令行工具）同时进来，也不会真的并发发两个请求。不过默认 `min_interval_seconds = 0` 时，第二个调用拿到锁后会再次通过闸门、真的再调用一次 API——所以默认配置下防连点主要靠 `_pending`；只有显式设了冷却，第二道防线才会在锁释放后返回 `min-interval`。
 
 </details>
 
@@ -1010,16 +1013,16 @@ self._save_call_log()   # 单独文件，别混进 api_state.json
 <details>
 <summary>答案</summary>
 
-为了让"失败"也占用冷却。否则网络断开或服务端 500 时，玩家每点一次就会重试一次，可能反复烧钱（有些失败其实已经在服务端计费）。代价是一次瞬时故障会浪费该角色 10 分钟的额度，这是用可用性换成本确定性。更新后还要 `_save_api_state()`，否则重启会忘记这次尝试。
+为了让"失败"也占用冷却。否则网络断开或服务端 500 时，玩家每点一次就会重试一次，可能反复烧钱（有些失败其实已经在服务端计费）。默认 `min_interval_seconds = 0` 时这条时间戳不会拦截任何请求（下一句仍会真实调用，因为不想让玩家聊到第二句就突然退回模板）；只有显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600` 这类间隔时，失败才会占用该角色的冷却额度，这是用可用性换成本确定性。更新后还要 `_save_api_state()`，否则重启会忘记这次尝试。
 
 </details>
 
-**Q3.** 关掉游戏再打开，冷却为什么还在？依赖哪两个文件/方法？
+**Q3.** 关掉游戏再打开，设置了冷却间隔时冷却为什么还在？默认 0 时呢？依赖哪两个文件/方法？
 
 <details>
 <summary>答案</summary>
 
-冷却时间戳写在 `.cache/api_state.json` 里。启动时 `_load_api_state()` 把它读回 `self._last_api_at`，之后 `_api_allowed()` 用 `now - last < min_interval_seconds` 判断。日志文件 `logs/dialogue.jsonl` 则是另一件事：它恢复的是对话历史，不是冷却。两个文件各管各的，不要混。
+冷却时间戳写在 `.cache/api_state.json` 里。启动时 `_load_api_state()` 把它读回 `self._last_api_at`，之后 `_api_allowed()` 用 `now - last < min_interval_seconds` 判断：显式设了 600 时会拦截，默认 0 时 `now - last < 0` 恒为假，等于不冷却（但时间戳仍会照常记录）。日志文件 `logs/dialogue.jsonl` 则是另一件事：它恢复的是对话历史，不是冷却。两个文件各管各的，不要混。
 
 </details>
 
@@ -1037,7 +1040,7 @@ self._save_call_log()   # 单独文件，别混进 api_state.json
 <details>
 <summary>答案</summary>
 
-两条：玩家事件在请求前就写了，NPC 的降级台词在 `except` 之后也会写。`via_api=False`，`reason` 形如 `api-error:DeepSeekError`（只取异常类名，不取消息）。冷却时间戳不会回滚，所以接下来 10 分钟内这个角色都会走本地模板。
+两条：玩家事件在请求前就写了，NPC 的降级台词在 `except` 之后也会写。`via_api=False`，`reason` 形如 `api-error:DeepSeekError`（只取异常类名，不取消息）。冷却时间戳不会回滚：默认 `min_interval_seconds = 0` 时下一次仍会尝试真实调用；显式设了 600 秒时，接下来 10 分钟内这个角色都会走本地模板。
 
 </details>
 

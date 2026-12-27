@@ -152,10 +152,14 @@ LOG_DIR = ROOT_DIR / "logs"
 DIALOGUE_LOG = LOG_DIR / "dialogue.jsonl"
 CACHE_DIR = ROOT_DIR / ".cache"
 API_STATE_FILE = CACHE_DIR / "api_state.json"
+# 四位居民的大立绘：按角色 id 命名，透明 PNG，由 game/ui.py 懒加载。
+PORTRAIT_DIR = ROOT_DIR / "assets" / "portraits"
 
 # 对话记录在 prompt 里最多带多少条。太多会浪费 token。
 HISTORY_LIMIT = 20
 
 # 同一个 NPC 两次真实调用 DeepSeek 之间至少隔多少秒。
-# 600 秒 = 10 分钟。没有 key 或冷却中会走本地模板，不花钱。
-MIN_API_INTERVAL_SECONDS = 600
+# 0 表示不限制：有 key 时每句话都能真实调用。想控制成本可以设成 600。
+# 注意：真正生效的是 llm.DEFAULT_MIN_INTERVAL_SECONDS / DeepSeekConfig；
+# 这里保留同名常量方便查阅，改冷却时两处要一起改。
+MIN_API_INTERVAL_SECONDS = 0

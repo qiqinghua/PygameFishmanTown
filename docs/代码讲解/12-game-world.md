@@ -91,7 +91,7 @@ NPC 由 `npc_tiles.items()` 驱动（`world.py:60-72`）：键是 `character_id`
 
 ### 4.2 第 36–42 行：三条台词，四个固定选项，再加自由输入
 
-`PLAYER_LINES` 只有三条，`ui.DIALOGUE_OPTIONS` 有四条（`ui.py:41-47`）。1/2/3 分别把 `PLAYER_LINES[0/1/2]` 传给 `_start_reply()`；第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:299-303`），不经过引擎。
+`PLAYER_LINES` 只有三条，`ui.DIALOGUE_OPTIONS` 有四条（`ui.py:45-51`）。1/2/3 分别把 `PLAYER_LINES[0/1/2]` 传给 `_start_reply()`；第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:360-364`），不经过引擎。
 
 现在还有第二条输入路径：在对话框里按 `T` / `Enter` 打开自由输入框，输入文字后 `DialogueBox` 返回 `("say", text)`；`World.handle_event` 在 `ui.py` 之外再调用同一个 `_start_reply(payload)`（`world.py:122-125`）。所以自由输入**不经过** `PLAYER_LINES`：玩家想说什么，就原样（去掉首尾空白后）作为 `player_text` 送进引擎。
 
@@ -113,7 +113,7 @@ NPC 由 `npc_tiles.items()` 驱动（`world.py:60-72`）：键是 `character_id`
 
 ### 4.4 第 145–175 行：招呼语本地生成，回复走线程
 
-`_open_dialogue` 调 `engine.greeting(character)`，它只是 `greeting_line(character)`（`dialogue_engine.py:150-152`），纯本地、瞬间返回、不花 token。`DialogueBox.open` 把 `visible_chars` 直接设为全文长度（`ui.py:170-180`），玩家走过来立刻能选话题。
+`_open_dialogue` 调 `engine.greeting(character)`，它只是 `greeting_line(character)`（`dialogue_engine.py:150-152`），纯本地、瞬间返回、不花 token。`DialogueBox.open` 把 `visible_chars` 直接设为全文长度（`ui.py:231-241`），玩家走过来立刻能选话题。
 
 `_start_reply(player_text: str)` 先检查 `_pending` 和 `state`；然后把文字首尾空白去掉，空字符串直接忽略（防止只按空格发送）；再取出 NPC，`set_pending(player_text)`（它会顺手调用 `_end_input()` 关掉输入法）后置 `_pending = True`，最后启动：
 
@@ -135,7 +135,7 @@ threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
 `_drain_replies()` 放在最前：回复若已到，`set_reply` 会在本帧 `draw` 之前装好文字；放到 `draw` 之后就会多显示一帧"思考中"。这就是"先 drain 再画"的意义。
 
-接着重算 `near_npc`（只有 4 次距离计算）。对话可见时**不调用** `player.update`，所以不读方向键、完全冻结；但仍调用 `update_animation`，让状态落到站立帧。NPC 不冻结，`near` 为真就转头看玩家（`sprites.py:236-242`）。摄像机始终 `follow`，对话时只是把残余插值走完。最后只有对话框可见才 `dialogue_box.update(dt)`；`pending` 时它直接返回（`ui.py:234-243`），"思考中"的点是在 `draw` 里用 `get_ticks()` 动的。自由输入框打开时对话仍然可见，所以 `update` 也会跑——但 `DialogueState` 的 `input_active` 字段只影响 `handle_event`/绘制，打字机照样推进（此时 `visible_chars` 已经拉满）。
+接着重算 `near_npc`（只有 4 次距离计算）。对话可见时**不调用** `player.update`，所以不读方向键、完全冻结；但仍调用 `update_animation`，让状态落到站立帧。NPC 不冻结，`near` 为真就转头看玩家（`sprites.py:236-242`）。摄像机始终 `follow`，对话时只是把残余插值走完。最后只有对话框可见才 `dialogue_box.update(dt)`；`pending` 时它直接返回（`ui.py:295-304`），"思考中"的点是在 `draw` 里用 `get_ticks()` 动的。自由输入框打开时对话仍然可见，所以 `update` 也会跑——但 `DialogueState` 的 `input_active` 字段只影响 `handle_event`/绘制，打字机照样推进（此时 `visible_chars` 已经拉满）。
 
 注意边界不一致：NPC 转头用 `<= INTERACT_DISTANCE`（第 200 行），`_find_near_npc` 用严格 `<`（第 243 行）。正好 54.0 像素时 NPC 会转头但没有交互提示；浮点距离几乎不会精确相等，实际影响可忽略，但读代码时要知道。
 
@@ -294,7 +294,7 @@ while True:
 <details>
 <summary>答案</summary>
 
-第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:299-303`），不经过 `_start_reply`。自由输入不走 `PLAYER_LINES`，而是由 `DialogueBox` 返回 `("say", text)`，`World.handle_event` 把 `text` 直接传给 `_start_reply(payload)`。范围检查防的是未来 UI 或调用方返回越界索引，避免 `PLAYER_LINES[3]` 抛 `IndexError`；它是防御，不是当前会走到的分支。
+第 4 条"我先走了"在 `DialogueBox.handle_key` 里直接返回 `("close", 0)`（`ui.py:360-364`），不经过 `_start_reply`。自由输入不走 `PLAYER_LINES`，而是由 `DialogueBox` 返回 `("say", text)`，`World.handle_event` 把 `text` 直接传给 `_start_reply(payload)`。范围检查防的是未来 UI 或调用方返回越界索引，避免 `PLAYER_LINES[3]` 抛 `IndexError`；它是防御，不是当前会走到的分支。
 </details>
 
 **Q3.** 历史和对话框同时可见时，为什么先判断 `history.visible`？

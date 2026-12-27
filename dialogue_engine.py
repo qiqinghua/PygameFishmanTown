@@ -304,7 +304,7 @@ class DialogueEngine:
         return events[-MAX_EVENTS_IN_MEMORY:]
 
     def _load_api_state(self) -> dict[str, float]:
-        """读取"上次真实调用时间"，重启后仍然遵守 10 分钟冷却。"""
+        """读取"上次真实调用时间"，重启后仍按配置的冷却间隔判断。"""
         if not self.state_path.exists():
             return {}
         try:
