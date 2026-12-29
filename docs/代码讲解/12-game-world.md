@@ -2,7 +2,7 @@
 
 > 文件位置：`game/world.py` · 419 行 · 难度：★★★★★
 >
-> 前置阅读：[`main.py`](01-main.md)、[`game/tilemap.py`](08-game-tilemap.md)、[`game/sprites.py`](10-game-sprites.md)、[`game/ui.py`](11-game-ui.md)、[`dialogue_engine.py`](06-dialogue_engine.py)
+> 前置阅读：[`main.py`](01-main.md)、[`game/tilemap.py`](08-game-tilemap.md)、[`game/sprites.py`](10-game-sprites.md)、[`game/ui.py`](11-game-ui.md)、[`dialogue_engine.py`](06-dialogue_engine.md)
 >
 > 读完后你应该能回答：`World()` 的创建顺序为什么不能换？自由输入的文字怎样和固定选项汇合？后台回复怎么保证不贴错人？按 `base_y` 排序在解决什么遮挡？加一个"按 Q 跑步"该改哪一层？
 
@@ -85,7 +85,7 @@ self.player = Player(spawn_col * TILE + TILE / 2,
 
 四步不能换：先有地图才有 `spawn_tile`、`npc_tiles`、`building_for()`、`ground_surface`；先有角色数据，引擎才能收到 `Character` 列表、NPC 才能取 `identity.name`；先有玩家坐标，`Camera.snap_to()` 才有目标；先有 `DialogueBox/HUD`，事件和绘制才有对象可调。`TILE/2` 把格子中心转成像素；`TILE-6` 让脚底中心停在格子底边上方 6 像素，脚盒底边于是落在格线上方 4 像素，不会压进下一格。NPC 用同一公式（`world.py:68-69`），所以所有角色踩在同一条水平线上。
 
-NPC 由 `npc_tiles.items()` 驱动（`world.py:60-72`）：键是 `character_id`，值是格子坐标；`building_for(id)` 只是查 `buildings` 字典（`tilemap.py:687-688`），查不到就退回"渔夫小镇"。这里没有写死任何居民名字，加人只改 `data.py` 和 `tilemap.py` 的配置。最后 `Camera(MAP_COLS*TILE, MAP_ROWS*TILE)`：44×38 格 = 1408×1216，比 960×640 的窗口大，镜头才有移动空间。`snap_to` 必须早于第一次 `draw`，否则镜头从 `(0, 0)` 开始，前几帧会看到画面从左上角飞到玩家身上。
+NPC 由 `npc_tiles.items()` 驱动（`world.py:60-72`）：键是 `character_id`，值是格子坐标；`building_for(id)` 只是查 `buildings` 字典（`tilemap.py:730-731`），查不到就退回"渔夫小镇"。这里没有写死任何居民名字，加人只改 `data.py` 和 `tilemap.py` 的配置。最后 `Camera(MAP_COLS*TILE, MAP_ROWS*TILE)`：44×38 格 = 1408×1216，比 960×640 的窗口大，镜头才有移动空间。`snap_to` 必须早于第一次 `draw`，否则镜头从 `(0, 0)` 开始，前几帧会看到画面从左上角飞到玩家身上。
 
 第 84–91 行建立 `queue`、`_pending`、`_pending_npc_id`、`debug`、两个字体和 FPS。`_pending` 表示"有一轮回复在路上"；`_pending_npc_id` 只写不读（见 4.9），真正用于归属校验的是队列里的 `npc_id`。
 
@@ -149,7 +149,7 @@ threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
 ### 4.7 第 253–296 行：绘制顺序
 
-地面只 blit 摄像机对应的 960×640 区域，而不是逐格画 1408×1216。然后把 `town_map.drawables`、`npcs`、`player` 合成一个列表，按 `base_y` 升序排：**y 越大越靠下，越晚画，越在前面**。建筑的 `base_y` 是 `rect.bottom`（`tilemap.py:109-111`），树是格子底边（`tilemap.py:402`），角色是脚底。排序稳定，所以同高度时地图物件先画、NPC 次之、玩家最后，玩家会压在 NPC 上。第 276 行的 `hasattr(item, "draw")` 是防御：当前元素都有 `draw`，以后塞进纯数据对象会被安静跳过——排查"东西没出现"时先看这里。
+地面只 blit 摄像机对应的 960×640 区域，而不是逐格画 1408×1216。然后把 `town_map.drawables`、`npcs`、`player` 合成一个列表，按 `base_y` 升序排：**y 越大越靠下，越晚画，越在前面**。建筑的 `base_y` 是 `rect.bottom`（`tilemap.py:131-133`），树是格子底边（`tilemap.py:443`），角色是脚底。排序稳定，所以同高度时地图物件先画、NPC 次之、玩家最后，玩家会压在 NPC 上。海生船屋和 `(16, 17)` 的树虽然换成了更大的 Sprite Stack 合成图，但放置时已把贴图 y 提前，`base_y` 仍是 `rect.bottom` / 格子底边（`tilemap.py:331`、`tilemap.py:443`），所以 `draw()` 不需要任何特殊分支，仍是一次 `blit`。第 276 行的 `hasattr(item, "draw")` 是防御：当前元素都有 `draw`，以后塞进纯数据对象会被安静跳过——排查"东西没出现"时先看这里。
 
 名字标签在所有角色之后画（第 280–281 行）。若跟着 NPC 一起排序，NPC 站树后时名字会被树冠盖住，玩家找不到人；代价是名字浮在屋顶/树冠上，牺牲一点纵深。这里明确选择"可读性优先"。
 
@@ -163,7 +163,7 @@ threading.Thread(target=worker, daemon=True, name="npc-reply").start()
 
 ### 4.9 第 364–419 行：调试层、截图与四个坑
 
-F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（建筑、船、树、石头等不可走实体），**黄**=NPC 的 `feet_rect`，**绿**=玩家 `feet_rect`（线宽 2）。世界坐标统一 `.move(-camera.ix, -camera.iy)`。左下角显示 FPS、玩家格坐标和 `len(reachable_tiles())`；最后一项每次重跑 BFS（`tilemap.py:641-663`），1672 格还要逐格碰撞检测，只适合调试。`prepare_screenshot` 则 `update(0.016, keys)` 推进一帧，`snap_to` 对准玩家，可选打开**列表第一个 NPC** 的对话框并把 `visible_chars` 拉满。它不把镜头移向该 NPC，所以第一个 NPC 离出生点远时，截图里只有对话框没有人——已知取舍。
+F3 先在全屏 `SRCALPHA` 上画线再一次性 blit：**红**=`solid_rects`（建筑、船、树、石头等不可走实体），**黄**=NPC 的 `feet_rect`，**绿**=玩家 `feet_rect`（线宽 2）。世界坐标统一 `.move(-camera.ix, -camera.iy)`。左下角显示 FPS、玩家格坐标和 `len(reachable_tiles())`；最后一项每次重跑 BFS（`tilemap.py:684-706`），1672 格还要逐格碰撞检测，只适合调试。`prepare_screenshot` 则 `update(0.016, keys)` 推进一帧，`snap_to` 对准玩家，可选打开**列表第一个 NPC** 的对话框并把 `visible_chars` 拉满。它不把镜头移向该 NPC，所以第一个 NPC 离出生点远时，截图里只有对话框没有人——已知取舍。
 
 四个常见坑：① 在 worker 里碰 pygame（显示/字体资源非线程安全，轻则花屏重则崩溃）；② 直接改 `dialogue_box.state` 而不走 `set_pending/set_reply`（`pending` 和 `visible_chars` 会失真，表现为永远思考或整句瞬显）；③ 忘了在 `_drain_replies` 把 `_pending` 清回 `False`（后续所有选项变成哑巴，UI 有选项但按了没反应）；④ 排序键写成 `item.y`（`Actor` 恰好相同看不出，`Drawable.y` 是贴图顶部，房子会按屋顶排序，角色像浮在屋顶上）。
 

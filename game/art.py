@@ -14,6 +14,7 @@
 本文件提供：
 - make_character_frames(): 玩家/NPC 的四方向 + 三帧行走图
 - make_tree() / make_fence(): 地图装饰
+- make_tree_stack() / make_building_stack(): 用 Sprite Stack 挤出的"有厚度"版本（原型）
 - make_building(): 四种建筑（船屋 / 鱼摊 / 修船棚 / 画室）
 - make_boat(): 停在水上的小船
 - make_shadow(): 角色脚下的椭圆影子
@@ -27,6 +28,11 @@ from functools import lru_cache
 
 import pygame
 
+from game.sprite_stack import (
+    DEFAULT_STACK_STEP,
+    extrude_stack,
+    stack_placement_shift,
+)
 from settings import (
     COLOR_BRIDGE,
     COLOR_BRIDGE_DARK,
@@ -41,6 +47,23 @@ from settings import (
     COLOR_TRUNK,
     load_font,
 )
+
+# ---------------------------------------------------------------------------
+# Sprite Stack 原型参数
+# ---------------------------------------------------------------------------
+# 原型只给两件东西打开堆叠：海生船屋和 (16, 17) 的那棵树。
+# 层数越大，"侧面"越厚；但这是启动时一次性合成的成本，不是每帧成本。
+TREE_STACK_DEPTH = 10
+BUILDING_STACK_DEPTH = 9
+# 合成图只向上、向右长，所以放置时要把它往上提 (层数-1)*rise 像素，
+# 才能让合成图里的第 0 层（完整原图）仍落在原来的底边上，base_y 不变。
+# 例如树原图 64x80、depth=10、step=(2,2)：合成图 82x98，放置 y 提前 18。
+TREE_STACK_SHIFT = stack_placement_shift(TREE_STACK_DEPTH, DEFAULT_STACK_STEP)
+BUILDING_STACK_SHIFT = stack_placement_shift(
+    BUILDING_STACK_DEPTH,
+    DEFAULT_STACK_STEP,
+)
+
 
 # ---------------------------------------------------------------------------
 # 调色板
@@ -344,6 +367,29 @@ def make_tree(variant: int = 0) -> pygame.Surface:
     return surface
 
 
+@lru_cache(maxsize=8)
+def make_tree_stack(variant: int = 0) -> pygame.Surface:
+    """`make_tree()` 的 Sprite Stack 版本：在 2D 轮廓后面再挤出 9 层剪影（共 10 层）。
+
+    和 make_tree() 的区别只有"厚度"：
+    - 第 0 层仍是 make_tree(variant) 的原图，树叶高光和树干细节都在；
+    - 后面的 9 层由 extrude_stack() 自动生成：越靠后越暗，每层向右上偏 2px；
+    - 返回尺寸从 64x80 变成 82x98（10 层 → 多出 18x18）；
+    - 放置时配合 TREE_STACK_SHIFT（y 提前 18），底边/base_y 与原树完全一致。
+
+    为什么要 lru_cache？
+    合成一次要画 10 层。缓存之后，同一种 variant 只合成一次；主循环拿到的
+    仍然是一张普通 Surface，只做一次 blit。若以后要加朝向，就把朝向也加入
+    缓存键（例如 make_tree_stack(variant, facing)）。
+    """
+    return extrude_stack(
+        make_tree(variant),
+        depth=TREE_STACK_DEPTH,
+        near_shade=0.82,
+        far_shade=0.46,
+    )
+
+
 @lru_cache(maxsize=4)
 def make_fence(horizontal: bool) -> pygame.Surface:
     """一格栅栏。横排和竖排长得不一样，否则竖着看会像梯子。"""
@@ -542,6 +588,39 @@ def make_building(
 
     _draw_sign(surface, name, width // 2 - 34, 30, 68)
     return surface
+
+
+@lru_cache(maxsize=8)
+def make_building_stack(
+    name: str,
+    width: int,
+    height: int,
+    kind: str,
+    roof_color=(150, 74, 62),
+) -> pygame.Surface:
+    """`make_building()` 的 Sprite Stack 版本（原型里只给"海生船屋"用）。
+
+    参数和 make_building() 完全相同，方便 tilemap 里只换一个布尔开关：
+
+        builder = make_building_stack if building.stacked else make_building
+
+    合成结果：
+    - 第 0 层是完整的房子（招牌、门窗、屋顶高光都在）；
+    - 后 8 层是颜色更暗的剪影，每层向右上偏 2px，看起来像屋顶和右侧墙的厚度；
+    - 160x96 的房子变成 176x112；配合 BUILDING_STACK_SHIFT（y 提前 16），
+      房子底边仍等于 building.rect.bottom，碰撞矩形完全不用改。
+
+    局限：剪影是单一平均色，不是逐层手绘的墙体/屋顶横截面，所以木纹和瓦片
+    不会延伸到侧面；它证明的是"叠层 + 预渲染 + 底边锚定"的管线，而不是完整
+    的 3D 渲染。lru_cache 的键是 (name, width, height, kind, roof_color)，
+    同一栋楼只会合成一次。
+    """
+    return extrude_stack(
+        make_building(name, width, height, kind, roof_color),
+        depth=BUILDING_STACK_DEPTH,
+        near_shade=0.80,
+        far_shade=0.46,
+    )
 
 
 def make_boat(

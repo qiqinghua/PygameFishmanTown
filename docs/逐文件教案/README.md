@@ -8,6 +8,7 @@
 2. 画面与运动：[camera.py](game/camera.md)、[sprites.py](game/sprites.md)、[tilemap.py](game/tilemap.md)、[art.py](game/art.md)、[ui.py](game/ui.md)。
 3. 角色和对话：[characters 包](characters/__init__.md)、[model.py](characters/model.md)、[data.py](data.md)、[llm.py](llm.md)、[dialogue_engine.py](dialogue_engine.md)。
 4. 平台与质量：[platform_input.py](game/platform_input.md)、[test_dialogue.py](tests/test_dialogue.md)、[test_input.py](tests/test_input.md)、[test_map.py](tests/test_map.md)。
+5. 视觉原型与回归：[sprite_stack.py](game/sprite_stack.md)、[test_sprite_stack.py](tests/test_sprite_stack.md)。
 
 每篇可作为一节课：先说明目标和前置知识，再带着学生跟踪数据流，动手实验，最后用练习检查理解。课时只是建议，可按基础调整；先完成基础题再做拓展。实验请在自己的分支上进行，改动后恢复原值。
 

@@ -180,7 +180,7 @@ TILE = 32
 | 建筑碰撞盒 | 建筑用格子定义，`ensure_surface()` 时乘 `TILE` |
 | 镜头边界 | `Camera(MAP_COLS * TILE, MAP_ROWS * TILE)`（`game/world.py:74`） |
 
-**但角色贴图不是按 `TILE` 缩放的。** `game/art.py:309` 固定把小人放大到 `32×48`，树固定 `64×80`。所以当前的美术比例是"角色 1 格宽、1.5 格高"。
+**但角色贴图不是按 `TILE` 缩放的。** `game/art.py:332` 固定把小人放大到 `32×48`，树固定 `64×80`。所以当前的美术比例是"角色 1 格宽、1.5 格高"。
 
 > **改成 24 会怎样？**
 > 地图变成 1056×912，格子和建筑变小，但角色还是 32×48——人物会突然显得比房子还高，视觉比例崩掉。并且 `tests/test_map.py:46` 仍然按 `col * 32` 构造矩形，NPC 重叠检测会检查错位置。
@@ -212,7 +212,7 @@ MAP_ROWS = 38
 > `Camera._clamp()` 会把镜头居中（`camera.py:31-36`），地图四周露出背景色。游戏不会崩，但"走到哪都看得见整张地图"，探索感消失。原作者在 docstring 第 13–14 行明确提醒了这一点。
 >
 > **如果只改 `MAP_ROWS` 不改 `tilemap.py` 会怎样？**
-> `tilemap.py:212` 用 `MAP_ROWS - 31` 自动补海，所以多出来的行会自动变成水，不会崩。但如果你加的是**列**，新列默认是草地，路和建筑不会自动延伸，需要去 `_build_terrain()` 和 `_build_buildings()` 里补。
+> `tilemap.py:237` 用 `MAP_ROWS - 31` 自动补海，所以多出来的行会自动变成水，不会崩。但如果你加的是**列**，新列默认是草地，路和建筑不会自动延伸，需要去 `_build_terrain()` 和 `_build_buildings()` 里补。
 
 地图底部为什么多留海？文件注释（第 36–37 行）说得很具体：玩家站在最南边沙滩时，镜头还能往上让一点，不被底部对话框完全挡住。**这是"玩法需求"反向影响地图尺寸的例子**，不是随便留白。
 
@@ -310,7 +310,7 @@ COLOR_SHADOW = (26, 34, 30, 90)
 COLOR_SHADOW = (26, 34, 30, 90)
 ```
 
-它被画在一张 `SRCALPHA` 的 Surface 上（`game/art.py:130-138`）：
+它被画在一张 `SRCALPHA` 的 Surface 上（`game/art.py:153-161`）：
 
 ```python
 surface = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -351,7 +351,7 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 
 **缓存键为什么包含 `bold`？** 因为粗体是 Font 对象的一个状态（`set_bold`），同一个字号如果先取常规再取粗体，不能共用同一个对象。键写成 `(size, bold)` 才能保证"14 号常规"和"14 号粗体"是两个条目。
 
-为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:835-838`），但 `art.py:406`、`art.py:590` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
+为什么缓存很重要？`game/ui.py` 在构造时预加载了一批字体（`ui.py:835-838`），但 `art.py:452`、`art.py:669` 在绘制函数里也会调用 `load_font`。如果没有缓存，每帧都可能重新打开字体文件。**字体对象持有字形缓存，复用同一个对象，渲染过的字下次直接取位图。**
 
 ```python
     for path in _FONT_CANDIDATES:
@@ -512,7 +512,7 @@ return True, "api"
 | --- | --- | --- |
 | `game/world.py:89-90` | 14 粗 / 13 | NPC 名字、提示 |
 | `game/ui.py:835-838` | 26 / 14 / 16 / 15 | HUD（左上镇名/地点、右上后端状态、底部提示） |
-| `game/art.py:406,590` | 12 / 11 | 招牌、小标签 |
+| `game/art.py:452,669` | 12 / 11 | 招牌、小标签 |
 | `game/world.py:320,401` | 14 粗 / 14 | 交互感叹号、F3 调试文字 |
 | `game/ui.py:921-923` | 24 粗 / 14 / 17 | 历史面板 |
 | `game/ui.py:616-617,645,690,766-767,284` | 24 粗 / 15 / 18 / 16 / 18 / 14 粗 | 对话框、自由输入框、键帽（按需 `load_font`） |
@@ -527,8 +527,8 @@ return True, "api"
 | --- | --- | --- | --- |
 | 我被调用 | `main.py:83` | `FPS / SCREEN_*` | 决定窗口大小与主循环节拍 |
 | 我被调用 | `game/world.py:26-34` | `INTERACT_DISTANCE / MAP_* / SCREEN_* / TILE / load_font` | 组装场景 |
-| 我被调用 | `game/tilemap.py:38-56` | `COLOR_* / MAP_* / TILE` | 地形与建筑 |
-| 我被调用 | `game/art.py:30-42` | 地形颜色 / `COLOR_SHADOW` / `load_font` | 像素画 |
+| 我被调用 | `game/tilemap.py:44-60` | `COLOR_* / MAP_* / TILE` | 地形与建筑 |
+| 我被调用 | `game/art.py:36-49` | 地形颜色 / `COLOR_SHADOW` / `load_font` | 像素画 |
 | 我被调用 | `game/ui.py:48-60` | UI 颜色 / `SCREEN_*` / `PORTRAIT_DIR` / `load_font` | 面板、大立绘与文字 |
 | 我被调用 | `game/sprites.py:29-33` | `PLAYER_SPEED / PLAYER_FEET_*` | 移动与碰撞 |
 | 我被调用 | `game/camera.py:17` | `SCREEN_*` | 镜头钳制 |

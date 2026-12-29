@@ -30,6 +30,7 @@
 ## 这个项目能做什么
 
 - **一张完整的小镇地图**：海、沙滩、纵向河流、横向主路、跨河石桥、伸进海里的木栈桥，以及树、栅栏、石头、建筑和船。
+- **Sprite Stack（精灵堆叠）小原型**：启动时把海生船屋和出生点附近 `(16, 17)` 的那棵树预渲染成多层剪影合成图，让 2D 贴图看起来有厚度；其余建筑和树保留普通 2D 贴图，方便同屏对比。运行时仍是一张 `Surface`、一次 `blit`，`base_y` 排序和碰撞完全不变。
 - **可以走动的玩家**：WASD / 方向键四向移动，脚底碰撞盒负责撞墙，上半身可以叠在树木和建筑前后。
 - **四位有住处的居民**：船屋、鱼摊、修船棚、画室，各自站在自己的地盘附近。走近会转头看你。
 - **可交互的对话**：按 `E` 打开对话框，按 `1/2/3` 选择话题，按 `4` 或 `Esc` 离开；也可以按 `T` / `Enter` 打开输入框，**自由打字聊天**（支持中文输入法）。
@@ -39,6 +40,7 @@
 - **对话记录**：按 `H` 查看最近聊过什么，记录会追加写入 `logs/dialogue.jsonl`。
 
 > 场景、树、船、房子和地图上的像素小人由 `game/art.py` 里的函数一块块画出来；
+> Sprite Stack 的通用合成算法在 `game/sprite_stack.py`；
 > 对话框里的大立绘是外部生成的透明 PNG，放在 `assets/portraits/` 下。
 
 ---
@@ -233,8 +235,9 @@ PygameFishmanTown/
 ├── assets/
 │   └── portraits/          四位居民的透明 PNG 大立绘（按角色 id 命名）
 ├── game/
-│   ├── art.py              所有程序化像素画：角色、树、房子、船……
-│   ├── tilemap.py          地形、建筑、碰撞、BFS 可达性检查
+│   ├── art.py              所有程序化像素画：角色、树、房子、船……（含堆叠包装）
+│   ├── sprite_stack.py     Sprite Stack 原型：剪影挤出、合成、尺寸与放置偏移公式
+│   ├── tilemap.py          地形、建筑、碰撞、BFS 可达性检查（含堆叠开关与放置）
 │   ├── sprites.py          玩家/NPC：移动、朝向、动画、脚底碰撞盒
 │   ├── camera.py           摄像机跟随与边界钳制
 │   ├── platform_input.py   Windows 输入法按需开关（游戏时摘掉，打字时挂回）
@@ -243,7 +246,8 @@ PygameFishmanTown/
 ├── tests/
 │   ├── test_map.py         地图连通性、地形特征、碰撞测试
 │   ├── test_dialogue.py    离线降级、冷却、日志格式测试
-│   └── test_input.py       输入法开关状态机与自由输入框测试
+│   ├── test_input.py       输入法开关状态机与自由输入框测试
+│   └── test_sprite_stack.py 堆叠几何、缓存、底边锚定与地图接入测试
 ├── docs/
 │   ├── 学习笔记.md          架构与关键概念的详细讲解
 │   ├── 代码讲解/            逐文件教材：每个 .py 一篇，带练习和自测题
@@ -269,14 +273,15 @@ PygameFishmanTown/
 7. **`game/ui.py`** — 中文换行、半透明面板、打字机效果。
 8. **`game/world.py`** — 把上面所有东西串成一帧画面。
 9. **`llm.py` → `dialogue_engine.py`** — 对话逻辑、成本闸门、后台线程。
+10. **`game/sprite_stack.py`** — 可选视觉原型：看懂剪影挤出与"只向右上长"的几何约定，以及怎样在不改碰撞/排序的前提下接入堆叠贴图。
 
 更细的概念解释（y 排序、BFS、线程 + 队列、prompt 稳定前缀等）见 [`docs/学习笔记.md`](docs/学习笔记.md)。
 
 ### 想逐文件精读？
 
-[`docs/代码讲解/`](docs/代码讲解/README.md) 是一套**按文件组织**的教材：18 个 `.py` 文件各有一篇，统一包含
+[`docs/代码讲解/`](docs/代码讲解/README.md) 是一套**按文件组织**的教材：20 个 `.py` 文件各有一篇（两个 `__init__.py` 合讲，共 19 篇），统一包含
 “它在整体里的位置 → 代码地图 → 逐段讲解 → 关键函数 → 怎么调试 → 动手改一改 → 自测题”。
-建议从 [`01-main.md`](docs/代码讲解/01-main.md) 开始。
+建议从 [`01-main.md`](docs/代码讲解/01-main.md) 开始；Sprite Stack 原型见第 18 篇 [`18-sprite-stack.md`](docs/代码讲解/18-sprite-stack.md)。
 
 ---
 
@@ -286,7 +291,7 @@ PygameFishmanTown/
 .\.venv\Scripts\python -m unittest discover -s tests -v
 ```
 
-**你应该看到** 所有用例都是 `ok`，最后一行类似 `Ran 29 tests ... OK`。
+**你应该看到** 所有用例都是 `ok`，最后一行类似 `Ran 36 tests ... OK`。
 
 测试覆盖：
 
@@ -296,6 +301,8 @@ PygameFishmanTown/
 - 居民站位不和建筑/船重叠；
 - 地图里确实有海、沙滩、草地、树、栅栏；
 - 水不可走、越界不可走；
+- Sprite Stack 几何：合成画布锚点与绘制顺序、放置偏移保持底边、剪影跟随 alpha 轮廓、非法参数显式报错；
+- Sprite Stack 接入：`make_*_stack` 有缓存且尺寸只增加 `(depth-1)*step`；地图里只有海生船屋和 `(16, 17)` 的树使用堆叠贴图，`base_y` 与碰撞矩形不变；
 - 离线对话不调用 API，日志严格三字段；
 - 默认不加冷却，prompt 不重复当前玩家发言并包含现实世界常识提示；
 - 配置冷却间隔后，冷却期内第二次对话不发请求；
@@ -410,6 +417,14 @@ Windows 常见字体位置：`C:\Windows\Fonts\msyh.ttc`。
 > 输入的文字从 `pygame.TEXTINPUT` 事件取，正在拼写的拼音从 `pygame.TEXTEDITING` 事件取并显示在输入框里。
 > `main.py` 在 pygame 初始化前设置 `SDL_IME_SHOW_UI=1`，这样 Windows 的系统候选框才会显示。
 > 具体写法见 `docs/学习笔记.md` 第 18 节。
+
+### 9. 海生船屋和出生点附近的树为什么看起来有厚度？
+
+这是 Sprite Stack 小原型：启动时把 2D 原图放在第 0 层，再用它的 alpha 轮廓生成 8～9 层越来越暗的剪影，每层向右上错开 `(2, 2)` 像素，合成一张更大的透明贴图。放置时把 y 提前同样的量（房屋 `-16`、树 `-18`），所以底边和 `base_y` 不变，碰撞也不会变大；运行时仍然每个物件只 `blit` 一次。
+
+- 想关掉：去掉 `game/tilemap.py` 里海生船屋的 `stacked=True`，或把 `(16, 17)` 从 `STACKED_TREE_TILES` 移除；
+- 想给别的建筑开：在对应的 `Building(...)` 里加 `stacked=True`（树则把格子加入 `STACKED_TREE_TILES`），放置偏移会自动处理；
+- 原理、公式和练习见 [`docs/代码讲解/18-sprite-stack.md`](docs/代码讲解/18-sprite-stack.md)，测试见 [`19-tests-test_sprite_stack.md`](docs/代码讲解/19-tests-test_sprite_stack.md)。
 
 ---
 

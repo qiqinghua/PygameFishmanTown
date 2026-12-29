@@ -521,13 +521,13 @@ def load_characters() -> list[Character]:
 
 #### 第三步：到 `game/tilemap.py` 安排建筑和站位
 
-在 `npc_tiles`（`tilemap.py:184-189`）里加一行：
+在 `npc_tiles`（`tilemap.py:209-214`）里加一行：
 
 ```python
 "zhou_yu": (40, 20),
 ```
 
-再在 `_build_buildings()` 的 `definitions`（`tilemap.py:245-285`）里加一栋建筑：
+再在 `_build_buildings()` 的 `definitions`（`tilemap.py:273-314`）里加一栋建筑：
 
 ```python
 Building(
@@ -546,7 +546,7 @@ Building(
 
 #### 可选但强烈建议：给 `game/art.py` 加配色
 
-`game/art.py:63-108` 的 `NPC_LOOKS` 按 id 存调色板。不加不会崩，但 `art.py:298` 会退回 `PLAYER_LOOK`——**第五位居民会穿成玩家那件橙色雨衣**，站在人群里非常出戏。
+`game/art.py:86-131` 的 `NPC_LOOKS` 按 id 存调色板。不加不会崩，但 `art.py:321` 会退回 `PLAYER_LOOK`——**第五位居民会穿成玩家那件橙色雨衣**，站在人群里非常出戏。
 
 ```python
 # game/art.py 的 NPC_LOOKS 里
@@ -679,8 +679,8 @@ for character_id, (col, row) in self.town_map.npc_tiles.items():
 
 | 约定 | 位置 |
 | --- | --- |
-| 每个要出现的角色都要有 `npc_tiles[id]` | `tilemap.py:184-189` |
-| 每个要出现的角色都要有一栋 `Building(npc_id=id)` | `tilemap.py:245-285` |
+| 每个要出现的角色都要有 `npc_tiles[id]` | `tilemap.py:209-214` |
+| 每个要出现的角色都要有一栋 `Building(npc_id=id)` | `tilemap.py:273-314` |
 | 站位不能压建筑/船/水，且必须可达 | `tests/test_map.py:33-49` |
 | `state.location` 只是文字，不影响站位 | 站位完全由 `npc_tiles` 决定 |
 
@@ -688,13 +688,13 @@ for character_id, (col, row) in self.town_map.npc_tiles.items():
 
 ### 6.3 与 `game/art.py`
 
-`NPC_LOOKS` 用 id 当键（`art.py:63-108`）。查不到时：
+`NPC_LOOKS` 用 id 当键（`art.py:86-131`）。查不到时：
 
 ```python
 palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 ```
 
-（`art.py:298`）
+（`art.py:321`）
 
 不会崩，但会穿玩家的橙色雨衣。**这是"静默降级"的典型例子：功能还在，表达没了。**
 

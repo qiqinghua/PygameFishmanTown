@@ -406,7 +406,7 @@ class Character:
 | --- | --- |
 | `game/world.py:48` | `{character.id: character for character in load_characters()}` |
 | `game/world.py:61-62` | 遍历 `tilemap.npc_tiles`，用 id 取角色；取不到就 `KeyError` |
-| `game/art.py:292,298` | 用 id 查 `NPC_LOOKS`；查不到退回玩家配色 |
+| `game/art.py:321` | 用 id 查 `NPC_LOOKS`；查不到退回玩家配色 |
 | `data.py` 的 `target_id` / `participants` | 用 id 互相引用 |
 | `llm.py` | 用 `character.id` 参与离线台词的"变化因子"（`llm.py:652`） |
 
@@ -573,7 +573,7 @@ messages = [
 接口约定可以总结成三句话：
 
 1. **字段名是公开 API。** `identity.name`、`personality.speech_style.quirks`、`state.mood`、`life_events[-1].description` 都被 `llm.py` 直接点号访问；改名会立刻 `AttributeError`。
-2. **id 是外键。** 它要和 `game/tilemap.py:184-189` 的 `npc_tiles`、`game/art.py:63-108` 的 `NPC_LOOKS`、`data.py` 里的 `target_id` / `participants` 全部对齐。
+2. **id 是外键。** 它要和 `game/tilemap.py:209-214` 的 `npc_tiles`、`game/art.py:86-131` 的 `NPC_LOOKS`、`data.py` 里的 `target_id` / `participants` 全部对齐。
 3. **新增带默认值的字段是兼容的；新增必填字段、删除字段、改字段名是破坏性的。** Web 版和旧导出脚本按字段名读 JSON，改名字它们不会自动跟着变。
 
 > 一个容易说错的点：本仓库的 `logs/dialogue.jsonl` 存的是**对话事件**（speaker/text/time），不是 `Character` 的 JSON。所以改字段名不会让旧日志读不出来；会坏的是 `to_dict` 的消费者（Web/导出），以及 `llm.py` 的字段访问。
@@ -701,7 +701,7 @@ def render_dynamic_state(c: Character) -> str:
 <details>
 <summary>答案</summary>
 
-`game/tilemap.py:184-189` 的 `npc_tiles` 仍然用旧 id，`game/world.py:62` 取角色时 `KeyError`，游戏启动失败；`game/art.py:63-108` 的 `NPC_LOOKS` 查不到，角色会退回玩家配色；`data.py` 里所有 `target_id` / `participants` 引用失配，关系和事件指向不存在的角色。旧导出 JSON 里的 id 也对不上。
+`game/tilemap.py:209-214` 的 `npc_tiles` 仍然用旧 id，`game/world.py:62` 取角色时 `KeyError`，游戏启动失败；`game/art.py:86-131` 的 `NPC_LOOKS` 查不到，角色会退回玩家配色；`data.py` 里所有 `target_id` / `participants` 引用失配，关系和事件指向不存在的角色。旧导出 JSON 里的 id 也对不上。
 
 </details>
 

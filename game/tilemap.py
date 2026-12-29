@@ -6,6 +6,8 @@
    它决定"能不能走"和"地面长什么样"。
 2. **物件层（drawables）**：建筑、船、树、栅栏、石头、画架。
    它们有像素坐标和 base_y，参与 y 排序，所以玩家可以走到建筑后面。
+   其中"海生船屋"和 (16, 17) 的树使用了 Sprite Stack 预渲染贴图，
+   但对外仍是普通 Surface + base_y，绘制与排序代码完全不用特殊处理。
 
 为什么要分两层？
 - 地形可以一次性画成一张大图（ground_surface），每帧只 blit 可见区域，很快；
@@ -27,13 +29,17 @@ from dataclasses import dataclass, field
 import pygame
 
 from game.art import (
+    BUILDING_STACK_SHIFT,
+    TREE_STACK_SHIFT,
     make_boat,
     make_building,
+    make_building_stack,
     make_crate,
     make_easel,
     make_fence,
     make_rock,
     make_tree,
+    make_tree_stack,
 )
 from settings import (
     COLOR_BRIDGE,
@@ -70,10 +76,23 @@ _TILE_RECTS = [
     for row in range(MAP_ROWS)
 ]
 
+# ---------------------------------------------------------------------------
+# Sprite Stack 原型开关
+# ---------------------------------------------------------------------------
+# 只把出生点左前方 (16, 17) 这一棵树换成堆叠贴图：
+# - 它在开局画面正中间偏左，和旁边的普通树直接对比，很容易看出厚度；
+# - 只换一棵，启动时只多合成一张图，不会拖慢整个地图。
+# 想试别的树，把格子加进这个集合即可（_add_tree 会自动处理放置偏移）。
+STACKED_TREE_TILES = frozenset({(16, 17)})
+
 
 @dataclass
 class Drawable:
-    """任何需要参与 y 排序的东西：树、建筑、船、石头……"""
+    """任何需要参与 y 排序的东西：树、建筑、船、石头……
+
+    Sprite Stack 合成后的贴图也复用这个类：它仍然只是一张 Surface、一组
+    左上角坐标和一个 base_y。堆叠发生在"造贴图"阶段，不发生在 draw() 里。
+    """
 
     surface: pygame.Surface
     x: int
@@ -95,6 +114,9 @@ class Building:
     tile_h: int
     kind: str
     roof_color: tuple[int, int, int] = (150, 74, 62)
+    # True 时 ensure_surface() 用 make_building_stack() 生成堆叠贴图；
+    # 默认 False 保持旧行为，碰撞矩形 rect 与 base_y 都不受这个开关影响。
+    stacked: bool = False
     surface: pygame.Surface | None = None
 
     @property
@@ -112,7 +134,10 @@ class Building:
 
     def ensure_surface(self) -> pygame.Surface:
         if self.surface is None:
-            self.surface = make_building(
+            # 两个工厂函数签名一致、都返回 SRCALPHA Surface：
+            # stacked=True 只是把 2D 平面图换成 Sprite Stack 合成图。
+            builder = make_building_stack if self.stacked else make_building
+            self.surface = builder(
                 self.name,
                 self.rect.width,
                 self.rect.height,
@@ -242,6 +267,9 @@ class TownMap:
         self.solid_rects.append(rect.copy())
 
     def _build_buildings(self) -> None:
+        # Sprite Stack 原型：只给第一栋"海生船屋"打开 stacked，其他三栋仍用
+        # 普通 2D 贴图，方便在游戏里直接对比。stacked 只影响贴图，不影响
+        # tile_w/tile_h：碰撞仍按原来的 5x3 格矩形计算。
         definitions = [
             Building(
                 name="海生船屋",
@@ -252,6 +280,7 @@ class TownMap:
                 tile_h=3,
                 kind="house",
                 roof_color=(146, 80, 66),
+                stacked=True,
             ),
             Building(
                 name="小满鱼摊",
@@ -288,11 +317,17 @@ class TownMap:
             building.ensure_surface()
             self.buildings[building.npc_id] = building
             self._add_solid(building.rect)
+            # 堆叠贴图比 rect 高（向上多出 16px）、也宽（向右多出 16px）。
+            # 放置时只把贴图左上角往上提，让合成图里的第 0 层（完整原图）
+            # 仍对齐 building.rect 的左上角；底边/base_y 保持 rect.bottom 不变。
+            offset_x, offset_y = (
+                BUILDING_STACK_SHIFT if building.stacked else (0, 0)
+            )
             self.drawables.append(
                 Drawable(
                     surface=building.surface,
-                    x=building.rect.x,
-                    y=building.rect.y,
+                    x=building.rect.x + offset_x,
+                    y=building.rect.y + offset_y,
                     base_y=building.rect.bottom,
                     solid_rect=building.rect,
                 )
@@ -393,12 +428,18 @@ class TownMap:
 
     def _add_tree(self, col: int, row: int, variant: int) -> None:
         self.grid[row][col] = TREE
-        tree = make_tree(variant)
+        stacked = (col, row) in STACKED_TREE_TILES
+        tree = make_tree_stack(variant) if stacked else make_tree(variant)
+        # 普通树是 64x80，左上角放在 (col*TILE - 16, row*TILE - 48)；
+        # 堆叠树尺寸变成 82x98（向上、向右各多 18），但底边仍要落在
+        # row*TILE + TILE。所以放置 y 要加上 TREE_STACK_SHIFT 的 -18：
+        # 贴图变高了，y 却更小，底边才不动。x 不变，第 0 层左缘仍对齐原树。
+        shift_x, shift_y = TREE_STACK_SHIFT if stacked else (0, 0)
         self.drawables.append(
             Drawable(
                 surface=tree,
-                x=col * TILE - 16,
-                y=row * TILE - 48,
+                x=col * TILE - 16 + shift_x,
+                y=row * TILE - 48 + shift_y,
                 base_y=row * TILE + TILE,
                 solid_rect=_TILE_RECTS[row][col],
             )
@@ -449,6 +490,8 @@ class TownMap:
             (41, 18), (14, 24), (24, 24), (28, 25), (33, 20), (41, 24),
             (2, 26), (5, 27), (12, 26), (16, 27), (26, 27), (34, 26),
         ]
+        # 普通树调用 make_tree()，只有 STACKED_TREE_TILES 里的格子会走
+        # make_tree_stack()；是否启用由 _add_tree() 统一判断。
         for index, (col, row) in enumerate(tree_spots):
             if self._is_free_for_decor(col, row):
                 self._add_tree(col, row, index % 4)

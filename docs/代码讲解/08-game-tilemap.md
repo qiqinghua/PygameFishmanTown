@@ -1,6 +1,6 @@
 # `game/tilemap.py`：地形、建筑、碰撞和"路到底通不通"
 
-> 文件位置：`game/tilemap.py` · 688 行 · 难度：★★★★☆
+> 文件位置：`game/tilemap.py` · 731 行 · 难度：★★★★☆
 >
 > 前置阅读：[02-settings.md](02-settings.md)（`TILE`、`MAP_COLS`、`MAP_ROWS`）、[07-game-art.md](07-game-art.md)（建筑/树/船的图从哪来）、[09-game-camera.md](09-game-camera.md)（镜头怎么取景）。
 >
@@ -9,6 +9,7 @@
 > - 玩家为什么能走到树后面，却走不过树？
 > - 加一栋房子要改哪几处，漏一处会怎样？
 > - `tile_walkable()` 和 `rect_walkable()` 有什么区别，各自给谁用？
+> - Sprite Stack 贴图变大了，为什么碰撞矩形和 `base_y` 完全不用跟着改？
 
 ---
 
@@ -28,7 +29,7 @@ settings.py
   颜色常量
         │
         ▼
-game/art.py ── make_building / make_boat / make_tree / make_fence / make_rock
+game/art.py ── make_building(_stack) / make_boat / make_tree(_stack) / make_fence / make_rock
         │                    │
         │                    ▼
         │            game/tilemap.py
@@ -131,43 +132,44 @@ screen.blit(
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–20 | 模块 docstring | 两层设计、坐标系、`base_y` 排序 |
-| 22–54 | imports | `random`、`dataclass`、`pygame`、`art`、`settings` |
-| 56–65 | 地形字符 | `GRASS/SAND/WATER/ROAD/BRIDGE/TREE/FENCE` |
-| 67–71 | `_TILE_RECTS` | 每格的 `pygame.Rect`，启动时建一次 |
-| 74–85 | `Drawable` | 图 + 像素坐标 + `base_y` + 可选碰撞矩形 |
-| 88–122 | `Building` | 建筑数据；`rect/base_y/ensure_surface` |
-| 125–158 | `Boat` | 船数据；同样有 `rect/base_y/ensure_surface` |
-| 161–196 | `TownMap.__init__` | 出生点、NPC 站位、构造顺序 |
-| 202–207 | `_fill()` | 刷一块矩形地形，自动裁剪越界 |
-| 209–235 | `_build_terrain()` | 海、沙滩、河、主路、桥、支路、空地 |
-| 241–243 | `_add_solid()` | 登记一个碰撞矩形（复制一份） |
-| 244–333 | `_build_buildings()` | 四栋建筑 + 鱼箱/木板/画架装饰 |
-| 335–368 | `_build_boats()` | “归潮”和“小满号” |
-| 374–392 | `_is_free_for_decor()` | 装饰物能不能放在这一格 |
-| 394–405 | `_add_tree()` | 写 `TREE`，加树的可绘制物 |
-| 407–423 | `_add_fence_drawable()` | 根据左右邻居选横/竖栅栏 |
-| 425–438 | `_add_rock()` | 石头；碰撞矩形比图小 |
-| 440–480 | `_build_nature()` | 手工树位、两遍法栅栏、石头 |
-| 486–535 | `_render_ground()` | 预渲染地面 + 水岸泡沫 |
-| 537–545 | `_paint_grass()` | 棋盘式深浅 + 草叶 |
-| 547–557 | `_paint_sand()` | 沙粒 + 偶尔贝壳 |
-| 559–567 | `_paint_water()` | 横向暗纹 + 亮色水波 |
-| 569–577 | `_paint_road()` | 土路 + 小石子 + 上边缘压暗 |
-| 579–589 | `_paint_bridge()` | 木板缝、纵梁、钉子 |
-| 595–598 | `tile_at()` | 越界一律当水 |
-| 600–608 | `tile_walkable()` | 格子中心能不能站（BFS 用） |
-| 610–635 | `rect_walkable()` | 脚底矩形能不能放（玩家用） |
-| 641–663 | `reachable_tiles()` | 从出生点 BFS |
-| 665–673 | `npc_reachable()` | NPC 自己或上下左右一格可达 |
-| 675–685 | `_validate_geometry()` | 开发期自检，出错直接抛异常 |
-| 687–688 | `building_for()` | `npc_id → Building` 或 `None` |
+| 1–22 | 模块 docstring | 两层设计、坐标系、`base_y` 排序 |
+| 24–60 | imports | `random`、`dataclass`、`pygame`、`art`、`settings` |
+| 62–71 | 地形字符 | `GRASS/SAND/WATER/ROAD/BRIDGE/TREE/FENCE` |
+| 73–77 | `_TILE_RECTS` | 每格的 `pygame.Rect`，启动时建一次 |
+| 79–86 | `STACKED_TREE_TILES` | Sprite Stack 开关：只让 `(16, 17)` 的树用堆叠贴图 |
+| 89–104 | `Drawable` | 图 + 像素坐标 + `base_y` + 可选碰撞矩形 |
+| 107–147 | `Building` | 建筑数据；`stacked` 开关；`rect/base_y/ensure_surface` |
+| 150–183 | `Boat` | 船数据；同样有 `rect/base_y/ensure_surface` |
+| 186–221 | `TownMap.__init__` | 出生点、NPC 站位、构造顺序 |
+| 227–232 | `_fill()` | 刷一块矩形地形，自动裁剪越界 |
+| 234–260 | `_build_terrain()` | 海、沙滩、河、主路、桥、支路、空地 |
+| 266–267 | `_add_solid()` | 登记一个碰撞矩形（复制一份） |
+| 269–368 | `_build_buildings()` | 四栋建筑 + 鱼箱/木板/画架装饰 |
+| 370–403 | `_build_boats()` | “归潮”和“小满号” |
+| 409–427 | `_is_free_for_decor()` | 装饰物能不能放在这一格 |
+| 429–446 | `_add_tree()` | 写 `TREE`，加树的可绘制物 |
+| 448–464 | `_add_fence_drawable()` | 根据左右邻居选横/竖栅栏 |
+| 466–479 | `_add_rock()` | 石头；碰撞矩形比图小 |
+| 481–523 | `_build_nature()` | 手工树位、两遍法栅栏、石头 |
+| 529–578 | `_render_ground()` | 预渲染地面 + 水岸泡沫 |
+| 580–588 | `_paint_grass()` | 棋盘式深浅 + 草叶 |
+| 590–600 | `_paint_sand()` | 沙粒 + 偶尔贝壳 |
+| 602–610 | `_paint_water()` | 横向暗纹 + 亮色水波 |
+| 612–620 | `_paint_road()` | 土路 + 小石子 + 上边缘压暗 |
+| 622–632 | `_paint_bridge()` | 木板缝、纵梁、钉子 |
+| 638–641 | `tile_at()` | 越界一律当水 |
+| 643–651 | `tile_walkable()` | 格子中心能不能站（BFS 用） |
+| 653–678 | `rect_walkable()` | 脚底矩形能不能放（玩家用） |
+| 684–706 | `reachable_tiles()` | 从出生点 BFS |
+| 708–716 | `npc_reachable()` | NPC 自己或上下左右一格可达 |
+| 718–728 | `_validate_geometry()` | 开发期自检，出错直接抛异常 |
+| 730–731 | `building_for()` | `npc_id → Building` 或 `None` |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–20 行：为什么分两层
+### 4.1 第 1–22 行：为什么分两层
 
 模块 docstring 把设计动机写得很清楚：
 
@@ -184,7 +186,7 @@ screen.blit(
 
 这句话是整篇的纲。你后面看到的所有"为什么建筑要单独 `_add_solid`""为什么树要同时写 `grid` 和 `drawables`"，都是这句话的推论。
 
-### 4.2 第 56–71 行：字符、`SOLID_TILES` 和 Rect 缓存
+### 4.2 第 62–86 行：字符、`SOLID_TILES`、Rect 缓存和堆叠开关
 
 地形用字符而不是枚举：
 
@@ -226,7 +228,19 @@ _TILE_RECTS = [
 
 **注意：这些 `Rect` 是共享的可变对象。** `_add_tree()` / `_add_fence_drawable()` 直接把 `_TILE_RECTS[row][col]` 塞进 `Drawable.solid_rect`。如果以后有人对这些矩形调用 `move_ip()`，所有引用同一格的物件都会跟着变。当前代码没有这么做，但这是重构时要小心的地方。
 
-### 4.3 第 74–158 行：`Drawable`、`Building`、`Boat`
+紧接着是 Sprite Stack 原型的树开关（79–86 行）：
+
+```python
+STACKED_TREE_TILES = frozenset({(16, 17)})
+```
+
+- 用 `frozenset` 而不是 `list`：模块级常量不应该被顺手 `append`，`in` 查询也更快；
+- 里面是**格子坐标** `(col, row)`，不是像素坐标；`_add_tree()` 直接拿 `(col, row) in STACKED_TREE_TILES` 判断；
+- 只放 `(16, 17)`：它在出生点前的画面里很显眼，旁边就是普通树，方便同屏对比；其余 39 棵树保持普通贴图；
+- 加别的树只要把格子加进集合，`_add_tree()` 会自动选工厂并加 `TREE_STACK_SHIFT`；但测试里有一条硬断言认 `(16, 17)`，扩大原型范围时要同步 `tests/test_sprite_stack.py`（见 19 篇）；
+- 为什么树用格子集合，而建筑用 `Building.stacked`？建筑本身是带字段的 `Building` 实例，加一个布尔字段最自然；树是批量生成的，没有独立的 dataclass，用"位置白名单"改动最小。
+
+### 4.3 第 89–183 行：`Drawable`、`Building`、`Boat`
 
 `Drawable` 是"能画的东西"的最小契约：
 
@@ -261,6 +275,7 @@ class Building:
     tile_h: int
     kind: str
     roof_color: tuple[int, int, int] = (150, 74, 62)
+    stacked: bool = False          # True → ensure_surface() 走 make_building_stack()
     surface: pygame.Surface | None = None
 ```
 
@@ -282,7 +297,9 @@ def base_y(self) -> int:
 
 def ensure_surface(self) -> pygame.Surface:
     if self.surface is None:
-        self.surface = make_building(
+        # 两个工厂签名相同：stacked 只决定用平面图还是 Sprite Stack 合成图。
+        builder = make_building_stack if self.stacked else make_building
+        self.surface = builder(
             self.name,
             self.rect.width,
             self.rect.height,
@@ -294,12 +311,14 @@ def ensure_surface(self) -> pygame.Surface:
 
 - **`rect` 是格子坐标算出来的像素矩形**，每次访问都新建一个 `Rect`（不是缓存），所以外部拿到后可以放心改；
 - **`base_y = rect.bottom`**，即建筑底边；排序时越靠下越晚画；
-- **`ensure_surface()` 是延迟生成**：`surface` 初始是 `None`，第一次调用才让 `art.py` 画。当前 `_build_buildings()` 在构造时马上调用它，所以启动时还是会全部生成；这个设计主要是把"数据"和"画图"解耦，也方便以后做按需加载。
+- **`ensure_surface()` 是延迟生成**：`surface` 初始是 `None`，第一次调用才让 `art.py` 画。当前 `_build_buildings()` 在构造时马上调用它，所以启动时还是会全部生成；这个设计主要是把"数据"和"画图"解耦，也方便以后做按需加载；
+- **`stacked` 只影响用哪个贴图工厂，不改变 `rect`/`base_y`**。`make_building_stack()` 返回的图比 `rect` 宽 16、高 16（深度 9、步长 `(2,2)`），但碰撞矩形仍是原来的 5×3 格；
+- **贴图变大后位置由调用方补偿**：`_build_buildings()` 给 `Drawable.y` 加上 `BUILDING_STACK_SHIFT`（即 `-16`），让合成图里的第 0 层（完整原图）仍与 `rect` 顶边对齐、底边仍落在 `rect.bottom`。`Building` 自己不必知道这个偏移；
 - **`width/height` 是像素尺寸**，不是格子数。`art.make_building()` 依赖这一点，07 篇讲过。
 
 `Boat` 的 `rect/base_y/ensure_surface` 完全同构，只是调用 `make_boat()`。
 
-### 4.4 第 161–196 行：构造顺序，以及顺序错了会怎样
+### 4.4 第 186–221 行：构造顺序，以及顺序错了会怎样
 
 `__init__` 先准备数据：
 
@@ -342,7 +361,7 @@ self._validate_geometry()   # 6. 自检
 
 一个具体的例子：`_build_nature()` 里的 `_is_free_for_decor()` 会查 `self.solid_rects`。如果建筑还没登记碰撞，树就会觉得"这块草地空的"，种下去之后 `_add_solid` 才把建筑矩形加进来——树已经在建筑里面了。
 
-### 4.5 第 202–235 行：`_fill()` 和整个地形
+### 4.5 第 227–260 行：`_fill()` 和整个地形
 
 `_fill()` 是一个带裁剪的矩形刷子：
 
@@ -396,7 +415,7 @@ self._fill(30, 25, 2, 3, ROAD)                      # 画室门前
 
 **为什么海要留到第 38 行？** 因为镜头有边界钳制。地图高 `38×32=1216`，窗口高 640，镜头最大 y 是 `1216-640=576`。玩家站在第 30 行（y≈960）时，镜头理想位置是 `960-320=640`，被钳到 576，玩家在屏幕上大约 y=384，不会被底部对话框挡住。如果地图只到第 31 行（高 992），镜头最大 y 只有 352，玩家会被压到屏幕底部 y≈608，正好被对话框盖住。多出来的 7 行海不是为了好看，是为了给镜头留出"往上让"的空间。
 
-### 4.6 第 241–333 行：四栋建筑和纯装饰
+### 4.6 第 266–368 行：四栋建筑和纯装饰
 
 `_add_solid()` 只做一件事：
 
@@ -409,12 +428,12 @@ def _add_solid(self, rect):
 
 `_build_buildings()` 先定义四栋建筑：
 
-| 名字 | `npc_id` | 格子坐标 | 尺寸 | `kind` | `roof_color` |
-| --- | --- | --- | --- | --- | --- |
-| 海生船屋 | `chen_haisheng` | `(3, 23)` | 5×3 | `house` | `(146, 80, 66)` |
-| 小满鱼摊 | `lin_xiaoman` | `(13, 18)` | 4×2 | `stall` | 默认，未使用 |
-| 阿木修船棚 | `amu` | `(5, 7)` | 5×3 | `shed` | `(96, 104, 118)` |
-| 苏遥画室 | `su_yao` | `(31, 22)` | 5×3 | `studio` | `(78, 108, 140)`（studio 分支实际硬编码蓝色） |
+| 名字 | `npc_id` | 格子坐标 | 尺寸 | `kind` | `roof_color` | `stacked` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 海生船屋 | `chen_haisheng` | `(3, 23)` | 5×3 | `house` | `(146, 80, 66)` | `True`（原型） |
+| 小满鱼摊 | `lin_xiaoman` | `(13, 18)` | 4×2 | `stall` | 默认，未使用 | 默认 `False` |
+| 阿木修船棚 | `amu` | `(5, 7)` | 5×3 | `shed` | `(96, 104, 118)` | 默认 `False` |
+| 苏遥画室 | `su_yao` | `(31, 22)` | 5×3 | `studio` | `(78, 108, 140)`（studio 分支实际硬编码蓝色） | 默认 `False` |
 
 然后统一处理：
 
@@ -423,11 +442,16 @@ for building in definitions:
     building.ensure_surface()
     self.buildings[building.npc_id] = building
     self._add_solid(building.rect)
+    # 堆叠贴图向上、向右各多出 16px；放置时把 y 提前 16，
+    # 合成图里的第 0 层（原图）仍与 rect 顶边对齐，底边仍是 rect.bottom。
+    offset_x, offset_y = (
+        BUILDING_STACK_SHIFT if building.stacked else (0, 0)
+    )
     self.drawables.append(
         Drawable(
             surface=building.surface,
-            x=building.rect.x,
-            y=building.rect.y,
+            x=building.rect.x + offset_x,
+            y=building.rect.y + offset_y,
             base_y=building.rect.bottom,
             solid_rect=building.rect,
         )
@@ -436,12 +460,14 @@ for building in definitions:
 
 这四行是"新增建筑"的模板：
 
-1. `ensure_surface()` 让 `art.py` 画图；
+1. `ensure_surface()` 让 `art.py` 画图（`stacked=True` 时自动改用堆叠工厂）；
 2. `buildings[npc_id] = building` 供 `world.py` 查"这个 NPC 住哪"；
-3. `_add_solid(rect)` 让碰撞认识它；
-4. `drawables.append(...)` 让它参与 y 排序。
+3. `_add_solid(rect)` 让碰撞认识它——始终登记原来的 `rect`，不是变大的贴图；
+4. `drawables.append(...)` 让它参与 y 排序；堆叠版只是 `x/y` 加上 `BUILDING_STACK_SHIFT`，`base_y` 仍取 `rect.bottom`。
 
 **漏掉第 3 步，玩家就能穿墙；漏掉第 4 步，建筑在图里消失但碰撞还在。** 这是 08 篇最重要的 checklist。
+
+> **为什么只给海生船屋开 `stacked`？** 原型需要在真实画面里做 A/B 对比：同一屏里既有普通建筑（鱼摊、画室），也有一栋带厚度的房子。打开全部建筑只需给它们的 `Building(...)` 加 `stacked=True`，但要接受所有贴图各多合成 9 层、视觉风格也要统一调整。
 
 接下来是三类纯装饰：
 
@@ -467,7 +493,7 @@ self.drawables.append(Drawable(surface=easel, x=39*TILE+2, y=27*TILE+8,
 
 注意这些装饰写在 `_build_buildings()` 里，而不是 `_build_nature()`。方法名有点不准，但无伤大雅；读的时候知道"这里也放了几件小东西"就行。
 
-### 4.7 第 335–368 行：两条船
+### 4.7 第 370–403 行：两条船
 
 ```python
 chen_boat = Boat(
@@ -489,7 +515,7 @@ lin_boat = Boat(
 
 两条船都走和建筑一样的流程：`ensure_surface()` → `boats.append()` → `_add_solid(boat.rect)` → `drawables.append(...)`。所以船也是实体，玩家不能从船上走过去。
 
-### 4.8 第 374–480 行：树、栅栏、石头的放置规则
+### 4.8 第 409–523 行：树、栅栏、石头的放置规则
 
 `_is_free_for_decor(col, row)` 有四个条件：
 
@@ -533,12 +559,16 @@ return True
 
 ```python
 self.grid[row][col] = TREE
-tree = make_tree(variant)
+stacked = (col, row) in STACKED_TREE_TILES
+tree = make_tree_stack(variant) if stacked else make_tree(variant)
+# 堆叠树 82×98，比普通树（64×80）多出 18px；放置 y 提前 18，
+# 使合成图的底边仍落在 row*TILE + TILE。
+shift_x, shift_y = TREE_STACK_SHIFT if stacked else (0, 0)
 self.drawables.append(
     Drawable(
         surface=tree,
-        x=col * TILE - 16,
-        y=row * TILE - 48,
+        x=col * TILE - 16 + shift_x,
+        y=row * TILE - 48 + shift_y,
         base_y=row * TILE + TILE,
         solid_rect=_TILE_RECTS[row][col],
     )
@@ -546,8 +576,9 @@ self.drawables.append(
 ```
 
 - 写 `grid` 是为了碰撞（`TREE` 在 `SOLID_TILES` 里）；
-- 图是 64×80，`x-16` 让树冠左右居中，`y-48` 让树根落在格子底边附近；
-- **树没有 `_add_solid()`**，所以它不会出现在 `solid_rects` 里，F3 也不会给它画红框。它的碰撞完全靠 `grid`。这一点和建筑不同，读 F3 时容易误会。
+- 普通树是 64×80，`x-16` 让树冠左右居中，`y-48` 让树根落在格子底边附近；
+- **`STACKED_TREE_TILES` 里的树**（当前只有 `(16, 17)`）改用 `make_tree_stack()`：10 层（1 原图 + 9 剪影）使贴图变成 82×98，向上、向右各多 18 像素；`TREE_STACK_SHIFT = (0, -18)` 让 `y` 提前 18，第 0 层仍在原位，底边仍是 `row*TILE + TILE`。`x` 不变，所以树的左缘仍对齐原位置，只是右侧和顶部多出"厚度"；
+- **树没有 `_add_solid()`**，所以它不会出现在 `solid_rects` 里，F3 也不会给它画红框。它的碰撞完全靠 `grid`（大小仍是一个 32×32 的格子），与贴图多大无关。这一点和建筑不同，读 F3 时容易误会。
 
 **栅栏的“两遍法”**：
 
@@ -592,7 +623,7 @@ self.drawables.append(Drawable(surface=rock, x=col*TILE, y=row*TILE+8,
 - 这是为了"脚可以稍微压到石头边缘"，走起来不会隔空卡住；
 - 石头和建筑/船一样进 `solid_rects`，所以 F3 会画红框。
 
-### 4.9 第 486–589 行：地面预渲染
+### 4.9 第 529–632 行：地面预渲染
 
 `_render_ground()` 建一张不透明大图：
 
@@ -664,7 +695,7 @@ for row in range(self.height):
 
 四条边分别判断：上是水就画上边，下是水就画下边，左右同理。地图边缘不画（`row > 0` / `col + 1 < width`），因为外面没有"岸"。泡沫在所有地形画完之后统一加，所以会盖在水格边缘，形成一条 2 像素的浅色线。
 
-### 4.10 第 595–635 行：两种碰撞
+### 4.10 第 638–678 行：两种碰撞
 
 ```python
 def tile_at(self, col, row):
@@ -736,7 +767,7 @@ def rect_walkable(self, rect):
 
 `sprites.Player._can_stand()` 构造脚底矩形（`20×12`，`settings.py:50-51`），然后调用 `town_map.rect_walkable(feet)`；如果还有 NPC，再检查 `feet.colliderect(npc.feet_rect)`。所以玩家能贴着墙滑，BFS 却可能认为那一格"不能站"——这是两套精度不同的正常结果。
 
-### 4.11 第 641–688 行：BFS、NPC 可达和自检
+### 4.11 第 684–731 行：BFS、NPC 可达和自检
 
 `reachable_tiles()`：
 
@@ -831,8 +862,9 @@ def building_for(self, npc_id: str) -> Building | None:
 
 ### `_add_tree(col, row, variant) -> None`
 
-- **副作用**：`grid[row][col] = TREE`；往 `drawables` 加一个 64×80 的树。
-- **碰撞**：只靠 `grid`，**不**进 `solid_rects`。
+- **副作用**：`grid[row][col] = TREE`；往 `drawables` 加一棵树（普通 64×80，或 Stack 版 82×98）。
+- **开关**：`(col, row) in STACKED_TREE_TILES`。Stack 版调用 `make_tree_stack()`，并在 `y` 上加 `TREE_STACK_SHIFT`（`-18`）；`base_y` 仍写 `row*TILE + TILE`。
+- **碰撞**：只靠 `grid`，**不**进 `solid_rects`；贴图变大不影响 32×32 的碰撞格。
 - **边界**：调用前应确保 `_is_free_for_decor()` 为真；本函数自己不检查。
 
 ### `_add_rock(col, row, variant, solid=True) -> None`
@@ -966,6 +998,8 @@ return not any(feet.colliderect(npc.feet_rect) for npc in npcs)
 - 水不可走；
 - 越界矩形不可走。
 
+Sprite Stack 原型另有 `tests/test_sprite_stack.py` 检查：堆叠画布尺寸、层序与锚点、非法参数、`make_*_stack()` 的缓存，以及 `TownMap` 里“只有海生船屋和 `(16, 17)` 的树用了堆叠贴图，且 `base_y`/碰撞矩形没变”。它和 `tests/test_map.py` 一起守住“换贴图不改玩法”的边界（见 19 篇）。
+
 跑法：
 
 ```powershell
@@ -1097,6 +1131,12 @@ print(town.rect_walkable(pygame.Rect(600, 580, 20, 12)))
 
 修法：把 NPC 挪到建筑门口的空地上，确保它的 32×32 格子和所有 `solid_rects` 不相交；然后跑 `tests/test_map.py` 确认 BFS 也能到。
 
+**Sprite Stack 原型的额外注意点：**
+
+1. **不要只改贴图工厂而不加偏移。** 直接把 82×98 的树放进 `(col*TILE-16, row*TILE-48)`，底边会向上缩 18px，树像浮起来，`base_y` 也不再对应画出来的底边。正确做法是同时应用 `*_STACK_SHIFT`。
+2. **不要用贴图高度去改碰撞。** 堆叠贴图右边/上边多出来的部分只是“厚度”，真正占地的仍是 `building.rect` 或树的 32×32 格子。`tests/test_sprite_stack.py` 专门锁住这一点。
+3. **换树的位置时记得同步开关。** `STACKED_TREE_TILES` 用的是格子坐标；把树从 `(16, 17)` 挪到别处后，如果不同时改集合，新位置会是普通树，而集合里那一格可能根本没有树。测试只硬断言 `(16, 17)` 是堆叠树，移动树时要一起更新测试。
+
 **额外的源码观察（不是让你现在改，是读代码时别被绊住）：**
 
 1. `_render_ground()` docstring 说"每帧要画 1496 个格子"，但 `44×38=1672`；1496 是 `44×34`，旧地图的行数。数字过时了，逻辑没问题。
@@ -1153,6 +1193,8 @@ Building(
 
 思考：如果你只加 `Building`、不加 `npc_tiles`，`test_every_npc_has_building` 会失败吗？不会——它遍历的是 `npc_tiles`，不是 `buildings`。这栋房子会变成"没有 NPC 的装饰建筑"。这算不算问题，取决于你的设计。
 
+想让新房子也有 Sprite Stack 的厚度，只要给它加 `stacked=True`，循环里的 `BUILDING_STACK_SHIFT` 会自动处理放置；不用手改 `drawables` 的坐标。如果新房子改成了 `stacked=True`，记得 `tests/test_sprite_stack.py` 里"只有 `chen_haisheng` 开着 stacked"的断言也要跟着改——测试是在提醒你：原型范围变了。
+
 ### 练习 3（进阶）：挪走一棵树，并同步测试
 
 选一棵你想挪的树，比如 `(14, 24)`：
@@ -1171,6 +1213,8 @@ def test_tree_moved(self) -> None:
 然后跑 `python -m unittest discover -s tests -v`。
 
 思考：`tests/test_map.py` 现在只检查"地图里至少有一棵树"，不检查具体位置。这种"宽松测试"的好处是改地图不容易误伤，坏处是挪错位置也不会报警。你应该把哪些位置写成硬断言？哪些留给人工/F3？
+
+额外练习：如果挪的正好是 `(16, 17)` 这棵原型树，别忘了把 `STACKED_TREE_TILES` 和 `tests/test_sprite_stack.py` 里的坐标一起更新；否则厚度会留在旧坐标上。
 
 ---
 
@@ -1247,14 +1291,16 @@ game/tilemap.py 的职责：地形 + 物件 + 碰撞 + 可达性
   四条支路 + 鱼摊/画室门前空地
 
 建筑：
-  海生船屋 (3,23) 5×3 house
+  海生船屋 (3,23) 5×3 house，stacked=True（原型）
   小满鱼摊 (13,18) 4×2 stall
   阿木修船棚 (5,7) 5×3 shed
   苏遥画室 (31,22) 5×3 studio
   新增：ensure_surface + buildings + _add_solid + drawables
+  Stack：贴图各 +16×16，y 加 BUILDING_STACK_SHIFT=(0,-16)，base_y 仍 rect.bottom
 
 自然：
   41 个树位 → 实际 40（(4,16) 在主路被跳过）
+  STACKED_TREE_TILES={(16,17)}：该树 64×80→82×98，y 加 (0,-18)，base_y 不变
   12 个栅栏位 → 实际 10（(30,27),(31,27) 在画室门前路被跳过）
   8 块石头，碰撞 24×16 比图小
   _is_free_for_decor：边界 + GRASS/SAND + 不碰 solid + 离 NPC/出生点 3×3

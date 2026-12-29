@@ -469,6 +469,7 @@ FAIL: test_every_npc_is_reachable (tests.test_map.TownMapTests.test_every_npc_is
 | 我依赖 | `game/tilemap.py` | `TownMap`、`spawn_tile`、`npc_tiles`、`grid`、`solid_rects`、`tile_walkable`、`rect_walkable`、`npc_reachable`、`building_for`、`buildings` |
 | 我依赖 | `settings.py` | 间接依赖 `TILE=32`、`MAP_COLS=44`、`MAP_ROWS=38` |
 | 我依赖 | pygame | 只用于 `Rect` 和 display surface，不画游戏画面 |
+| 我协同 | `tests/test_sprite_stack.py` | 新文件，守 Sprite Stack 接入后底边/碰撞不变；不重复可达性测试（见 19 篇） |
 | 我被谁跑 | 开发者 / CI | `python -m unittest discover -s tests` |
 | 我不碰 | `game/world.py` | 测试不创建 `World`，不需要角色、对话、UI |
 
@@ -498,7 +499,7 @@ cd C:\Users\qqh\PygameFishmanTown
 .\.venv\Scripts\python -m unittest tests.test_map.TownMapTests.test_every_npc_is_reachable -v
 ```
 
-输出里每个点代表一个通过的测试；`-v` 会打印完整名字。当前 16 个测试全部通过大约 0.8 秒，地图部分约 0.6 秒。
+输出里每个点代表一个通过的测试；`-v` 会打印完整名字。当前全量 36 个测试全部通过不到 1 秒（`test_sprite_stack.py` 贡献了新增的 7 个），其中本文件的地图测试 7 个约 0.65 秒；具体耗时视机器而定。只跑 Sprite Stack 的测试可用 `tests.test_sprite_stack`（见 19 篇）。
 
 如果想看"测试失败长什么样"，可以临时把某位 NPC 的站位改到河里：
 
@@ -672,6 +673,7 @@ tests/test_map.py 的职责：
 跑：
   .\.venv\Scripts\python -m unittest discover -s tests -v
   .\.venv\Scripts\python -m unittest tests.test_map -v
+  .\.venv\Scripts\python -m unittest tests.test_sprite_stack -v
 
 坑：
   - 环境变量晚于 import pygame

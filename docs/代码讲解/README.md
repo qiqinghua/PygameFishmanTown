@@ -47,6 +47,8 @@
 13 game/platform_input.py 中文输入法为什么会"吃掉"按键
 14-16 tests/          怎么用测试防止自己改坏地图和对话
 17 __init__.py        包里那个空文件到底是干什么的
+18 game/sprite_stack.py  Sprite Stack：把 2D 贴图挤出厚度
+19 tests/test_sprite_stack.py  怎么用测试锁住堆叠几何与地图接入
 ```
 
 `game/world.py` 是**最值得精读**的一篇：读完它，你就知道一帧画面是怎么从数据变成像素的。
@@ -63,11 +65,17 @@
 03 characters/model.py → 04 data.py → 05 llm.py → 06 dialogue_engine.py → 15 test_dialogue.py
 ```
 
+### 路线 D：我只想看 Sprite Stack 视觉原型
+
+```
+07 game/art.py（包装）→ 08 game/tilemap.py（开关与放置）→ 18 game/sprite_stack.py（算法）→ 19 test_sprite_stack.py（契约）
+```
+
 ---
 
 ## 每篇的统一结构
 
-为了让你形成稳定的阅读预期，18 篇讲解都按同样的骨架写：
+为了让你形成稳定的阅读预期，19 篇讲解都按同样的骨架写：
 
 | 小节 | 作用 |
 | --- | --- |
@@ -92,28 +100,29 @@
 | # | 文件 | 行数 | 难度 | 一句话 | 讲解 |
 | --- | --- | ---: | --- | --- | --- |
 | 01 | `main.py` | 149 | ★☆☆☆☆ | 启动游戏、跑主循环、处理退出 | [01-main.md](01-main.md) |
-| 02 | `settings.py` | 165 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、立绘目录、成本 | [02-settings.md](02-settings.md) |
+| 02 | `settings.py` | 176 | ★☆☆☆☆ | 所有常量：窗口、速度、颜色、字体、立绘目录、成本 | [02-settings.md](02-settings.md) |
 | 03 | `characters/model.py` | 137 | ★★☆☆☆ | 角色的数据结构（dataclass） | [03-characters-model.md](03-characters-model.md) |
 | 04 | `data.py` | 429 | ★☆☆☆☆ | 四位居民的人设内容 | [04-data.md](04-data.md) |
-| 05 | `llm.py` | 499 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
-| 06 | `dialogue_engine.py` | 327 | ★★★☆☆ | 对话流程、可选冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
-| 07 | `game/art.py` | 622 | ★★★★☆ | 用矩形和圆画出所有像素图 | [07-game-art.md](07-game-art.md) |
-| 08 | `game/tilemap.py` | 688 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性 | [08-game-tilemap.md](08-game-tilemap.md) |
+| 05 | `llm.py` | 756 | ★★★☆☆ | 拼 prompt、发 HTTP、离线模板 | [05-llm.md](05-llm.md) |
+| 06 | `dialogue_engine.py` | 366 | ★★★☆☆ | 对话流程、可选冷却、日志 | [06-dialogue_engine.md](06-dialogue_engine.md) |
+| 07 | `game/art.py` | 701 | ★★★★☆ | 用矩形和圆画出所有像素图（含 Sprite Stack 包装） | [07-game-art.md](07-game-art.md) |
+| 08 | `game/tilemap.py` | 731 | ★★★★☆ | 地形、建筑、碰撞、BFS 可达性（含堆叠开关与放置） | [08-game-tilemap.md](08-game-tilemap.md) |
 | 09 | `game/camera.py` | 79 | ★★☆☆☆ | 镜头跟随、边界钳制、取整防抖 | [09-game-camera.md](09-game-camera.md) |
 | 10 | `game/sprites.py` | 245 | ★★★☆☆ | 移动、朝向、脚底碰撞盒、动画 | [10-game-sprites.md](10-game-sprites.md) |
-| 11 | `game/ui.py` | 851 | ★★★☆☆ | HUD、大立绘对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
+| 11 | `game/ui.py` | 1025 | ★★★☆☆ | HUD、大立绘对话框、打字机、自由输入框、历史记录 | [11-game-ui.md](11-game-ui.md) |
 | 12 | `game/world.py` | 419 | ★★★★★ | 把地图/角色/UI/线程组装成场景 | [12-game-world.md](12-game-world.md) |
 | 13 | `game/platform_input.py` | 169 | ★★★☆☆ | 处理中文输入法"吃键"，并按需开关输入法 | [13-game-platform_input.md](13-game-platform_input.md) |
 | 14 | `tests/test_map.py` | 73 | ★★☆☆☆ | 地图保险丝：路必须通 | [14-tests-test_map.md](14-tests-test_map.md) |
-| 15 | `tests/test_dialogue.py` | 141 | ★★☆☆☆ | 对话保险丝：不花冤枉钱、prompt 不重复、离线回复不模板腔 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
-| 16 | `tests/test_input.py` | 244 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框 + 立绘/截断测试 | [16-tests-test_input.md](16-tests-test_input.md) |
+| 15 | `tests/test_dialogue.py` | 204 | ★★☆☆☆ | 对话保险丝：不花冤枉钱、prompt 不重复、离线回复不模板腔 | [15-tests-test_dialogue.md](15-tests-test_dialogue.md) |
+| 16 | `tests/test_input.py` | 284 | ★★☆☆☆ | 输入法开关状态机 + 自由输入框 + 立绘/截断测试 | [16-tests-test_input.md](16-tests-test_input.md) |
 | 17 | `characters/__init__.py`<br>`game/__init__.py` | 各 1 | ★☆☆☆☆ | 为什么这里只有一行 | [17-package-init.md](17-package-init.md) |
+| 18 | `game/sprite_stack.py` | 254 | ★★★☆☆ | Sprite Stack：多层剪影合成、尺寸与放置偏移公式 | [18-sprite-stack.md](18-sprite-stack.md) |
+| 19 | `tests/test_sprite_stack.py` | 254 | ★★☆☆☆ | 堆叠保险丝：几何、缓存、底边 `base_y` 与碰撞不变 | [19-tests-test_sprite_stack.md](19-tests-test_sprite_stack.md) |
 
 > 行数以当前工作区源码为准；所有 `.py:行号` 与行号表都已按最新源码重映射。
+> 当前共 20 个 `.py` 文件（含 4 个测试与 2 个 `__init__.py`），由 19 篇讲解覆盖：第 17 篇同时讲两个包的 `__init__.py`，第 18–19 篇是 Sprite Stack 视觉原型及测试。
 >
-> **后续更新**：大立绘对话框（`assets/portraits/`）、自然化 DeepSeek prompt、默认不限冷却
-> 让 `llm.py`、`game/ui.py`、`settings.py`、`tests/test_dialogue.py`、`tests/test_input.py`
-> 的行数与内容发生变化，对照阅读时以函数名和当前行号为准。
+> **Sprite Stack 原型范围**：只有 `game/art.py`、`game/tilemap.py`、`game/world.py`（仅注释）与新增的 `game/sprite_stack.py` / `tests/test_sprite_stack.py` 参与；游戏内只对海生船屋和 `(16, 17)` 的树开启堆叠，其余建筑/树保留普通 2D 贴图便于对比。`characters/`、`data.py` 与 `dialogue_engine.py` 不导入 pygame，事件契约仍严格为 `{speaker, text, time}`。
 
 ---
 
@@ -145,7 +154,8 @@ cd C:\Users\qqh\PygameFishmanTown
 | **blit** | 把一张 Surface 贴到另一张上，相当于"盖章" |
 | **sprite** | 游戏里的一个可视对象（角色、树、建筑） |
 | **hitbox / 碰撞盒** | 真正参与碰撞的矩形；本作里角色只有"脚"参与 |
-| **base_y** | 物件底边的 y 坐标，用来决定谁挡住谁 |
+| **base_y** | 物件底边的 y 坐标，用来决定谁挡住谁；Sprite Stack 合成图也沿用同一个 `base_y` |
+| **Sprite Stack** | 把同一轮廓的多层剪影错位叠成一张更大的贴图，用少量启动成本换 2.5D 厚度感 |
 | **dt** | 这一帧花了多少秒；所有移动都乘 dt，换电脑速度不变 |
 | **FPS** | 每秒帧数，本作锁 60 |
 | **BFS** | 广度优先搜索，用来判断"从出生点能不能走到 NPC" |
@@ -173,7 +183,7 @@ cd C:\Users\qqh\PygameFishmanTown
 ## 约定
 
 - 代码块里的 `...` 表示省略了无关行，不是语法。
-- 行号引用形如 `tilemap.py:610`，指当前文件第 610 行。
+- 行号引用形如 `tilemap.py:653`，指 `game/tilemap.py` 第 653 行（当前为 `rect_walkable` 的定义行）。
 - "删掉会怎样"是思想实验，不是建议你真的删。
 - 所有命令都在仓库根目录 `C:\Users\qqh\PygameFishmanTown` 下执行。
 - 如果你想边读边改，先 `git switch -c study` 开一个分支，改坏了随时 `git checkout .`。

@@ -265,7 +265,7 @@ class World:
         )
 
         # 2) 所有需要 y 排序的东西：地图物件 + NPC + 玩家。
-        #    排序键是 base_y（脚底/底部）。先画上面的，后画下面的。
+        #    排序键是 base_y（脚底/底部）。先画上面的，后画下面的；Sprite Stack 合成图也只是一个 Surface，按同一个 base_y 排序。
         drawables = list(self.town_map.drawables)
         drawables.extend(self.npcs)
         drawables.append(self.player)

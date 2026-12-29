@@ -1,6 +1,6 @@
 # `game/art.py`：所有像素画都是代码画出来的
 
-> 文件位置：`game/art.py` · 622 行 · 难度：★★★★☆
+> 文件位置：`game/art.py` · 701 行 · 难度：★★★★☆
 >
 > 前置阅读：[01-main.md](01-main.md)（知道一帧是怎么画出来的）、[02-settings.md](02-settings.md)（`TILE`、颜色、`load_font`）、[04-data.md](04-data.md)（角色 id）。
 >
@@ -9,6 +9,7 @@
 > - 为什么同一个 `Surface` 不能直接在上面继续画？
 > - 侧面走路和正面走路的腿，为什么不能用同一套算法？
 > - 想给玩家换一件红衣服，最少改哪几行？
+> - 一棵树、一栋房子怎样只靠一张预渲染贴图就显得有厚度？
 
 ---
 
@@ -47,9 +48,11 @@ game/world.py
 
 `art.py` 只负责"长什么样"，不负责"放在哪"和"谁挡住谁"。位置、碰撞、排序分别在 `tilemap.py`、`sprites.py`、`world.py` 里。**这条边界很重要：画图函数不应该知道地图坐标。**
 
+其中 `make_tree_stack()` / `make_building_stack()` 会把 2D 轮廓交给 `game/sprite_stack.py`，挤出多层剪影并合成**一张**更大的贴图；返回给 `tilemap.py` 的仍然只是普通 `Surface` 和放置偏移，运行时的 `blit` 与 `base_y` 排序规则不变（细节见 18 篇）。
+
 ---
 
-## 2. 读之前必须懂的 6 个概念
+## 2. 读之前必须懂的 7 个概念
 
 ### 2.1 Surface、`SRCALPHA` 和 blit
 
@@ -109,40 +112,53 @@ def make_character_frames(look_name: str) -> dict[str, list[pygame.Surface]]:
 
 同一张 `Surface` 上没有 z 轴：**谁后画，谁盖住谁。** 所以 `_draw_character()` 里每一层的顺序不是随便排的。
 
+### 2.7 Sprite Stack：把同一轮廓叠成厚度
+
+Sprite Stack 的思路只有三步：
+
+1. 原图作为第 0 层，保留门窗、招牌、树冠高光等全部正面细节；
+2. 按原图的 alpha 轮廓生成若干纯色剪影，越靠后越暗；
+3. 每层向右上偏移相同步长，按"最远层先画、第 0 层最后画"合成到一张更大的透明画布上。
+
+画布**只向右、向上扩张**，原图左缘和底边保持不动。所以合成图虽然比原图高，只要放置时把 `y` 提前同样多，底边和 `base_y` 就完全不变。这对现成的 y 排序和碰撞体系是零侵入的：堆叠是"造贴图"阶段的一次性成本，不是每帧成本。
+
 ---
 
 ## 3. 代码地图
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–22 | 模块 docstring | 为什么不用 png、像素风四要点、本文件提供什么 |
-| 24–43 | imports | `lru_cache`、`pygame`、`settings` 里的颜色和字体 |
-| 49–61 | `PLAYER_LOOK` | 玩家的一套颜色 + `accessory="cap"` |
-| 63–108 | `NPC_LOOKS` | 四位居民的颜色，键是 `data.py` 的 id |
-| 116–119 | `_rect()` | `pygame.draw.rect` 的简写 |
-| 122–127 | `_darken()` / `_lighten()` | 每个通道加减同一个数 |
-| 130–138 | `make_shadow()` | 半透明椭圆影子 |
-| 146–285 | `_draw_character()` | 画 16×24 小人，是全文核心 |
-| 181–203 | 侧视腿 | 近腿亮、远腿暗，frame 1/2 反相 |
-| 204–224 | 正视/背视腿 | 两条腿左右分开 + 一高一低 |
-| 226–243 | 身体和手臂 | 身体、下摆、衣扣；侧视只留一条可见手臂 |
-| 245–268 | 头和帽子 | 四种 `accessory` 的分支 |
-| 270–283 | 五官 | down/up/left 三种画法，right 靠镜像 |
-| 288–314 | `make_character_frames()` | 四方向 × 三帧，放大并镜像 |
-| 322–344 | `make_tree()` | 64×80，四种偏移变体 |
-| 347–371 | `make_fence()` | 横排/竖排两种画法 |
-| 374–389 | `make_rock()` | 32×24，多边形 + 高光 |
-| 397–414 | `_draw_sign()` | 中文招牌，字号 12 |
-| 417–544 | `make_building()` | house / stall / shed / studio 四种 |
-| 547–593 | `make_boat()` | 船身、桅杆、两面帆、名字 |
-| 596–610 | `make_easel()` | 40×56 的画架 |
-| 613–622 | `make_crate()` | 28×24 的鱼箱/木箱，两种颜色 |
+| 1–23 | 模块 docstring | 为什么不用 png、像素风四要点、本文件提供什么（含堆叠版） |
+| 25–49 | imports | `lru_cache`、`pygame`、`game.sprite_stack`、`settings` 里的颜色和字体 |
+| 51–65 | Sprite Stack 参数 | 树 10 层 / 房子 9 层，以及各自的放置偏移 |
+| 74–84 | `PLAYER_LOOK` | 玩家的一套颜色 + `accessory="cap"` |
+| 86–131 | `NPC_LOOKS` | 四位居民的颜色，键是 `data.py` 的 id |
+| 139–142 | `_rect()` | `pygame.draw.rect` 的简写 |
+| 145–150 | `_darken()` / `_lighten()` | 每个通道加减同一个数 |
+| 153–161 | `make_shadow()` | 半透明椭圆影子 |
+| 169–308 | `_draw_character()` | 画 16×24 小人，是全文核心 |
+| 204–226 | 侧视腿 | 近腿亮、远腿暗，frame 1/2 反相 |
+| 227–247 | 正视/背视腿 | 两条腿左右分开 + 一高一低 |
+| 249–266 | 身体和手臂 | 身体、下摆、衣扣；侧视只留一条可见手臂 |
+| 268–291 | 头和帽子 | 四种 `accessory` 的分支 |
+| 293–306 | 五官 | down/up/left 三种画法，right 靠镜像 |
+| 311–337 | `make_character_frames()` | 四方向 × 三帧，放大并镜像 |
+| 345–367 | `make_tree()` | 64×80，四种偏移变体 |
+| 370–390 | `make_tree_stack()` | 树的 Sprite Stack 包装，输出 82×98 |
+| 393–417 | `make_fence()` | 横排/竖排两种画法 |
+| 420–435 | `make_rock()` | 32×24，多边形 + 高光 |
+| 443–460 | `_draw_sign()` | 中文招牌，字号 12 |
+| 463–590 | `make_building()` | house / stall / shed / studio 四种 |
+| 593–623 | `make_building_stack()` | 建筑的 Sprite Stack 包装，输出 width+16 × height+16 |
+| 626–672 | `make_boat()` | 船身、桅杆、两面帆、名字 |
+| 675–689 | `make_easel()` | 40×56 的画架 |
+| 692–701 | `make_crate()` | 28×24 的鱼箱/木箱，两种颜色 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–22 行：为什么不用 png
+### 4.1 第 1–23 行：为什么不用 png
 
 模块开头把理由写得很直白：
 
@@ -174,7 +190,7 @@ def make_character_frames(look_name: str) -> dict[str, list[pygame.Surface]]:
 
 你在后面的代码里会不断看到这四条被具体执行。
 
-### 4.2 第 49–108 行：两套调色板，键名就是契约
+### 4.2 第 74–131 行：两套调色板，键名就是契约
 
 `PLAYER_LOOK` 是一个普通 `dict`：
 
@@ -211,7 +227,7 @@ palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 
 这是一个"宽容的兜底"，也是一个安静的 bug 来源。后面第 7 节会讲怎么发现它。
 
-`accessory` 目前有四种，绘制分支在 `_draw_character()` 的 248–268 行：
+`accessory` 目前有四种，绘制分支在 `_draw_character()` 的 271–291 行：
 
 | 值 | 谁在用 | 画法 |
 | --- | --- | --- |
@@ -223,7 +239,7 @@ palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 
 注意：`else` 分支不是"无帽子"，而是"只画头发"。所以新增角色时如果忘了写 `accessory`，得到的是一个没有帽子的普通人，不会崩。
 
-### 4.3 第 116–138 行：四个小工具和影子
+### 4.3 第 139–161 行：四个小工具和影子
 
 ```python
 def _rect(surface, color, x, y, w, h):
@@ -256,7 +272,7 @@ pygame.draw.ellipse(surface, COLOR_SHADOW, (0, 0, width, height))
 
 `sprites.Actor.draw()` 里固定用 `make_shadow(28, 10)`，比角色脚宽一点，位置在 `(screen_x - 14, screen_y - 8)`。影子不参与碰撞，也不参与 y 排序，它总是先于角色画。
 
-### 4.4 第 146–285 行：一个小人的坐标分区
+### 4.4 第 169–308 行：一个小人的坐标分区
 
 `_draw_character(palette, direction, frame)` 返回一张 **16×24、带 alpha** 的小人图。它的 docstring 就是坐标表：
 
@@ -278,7 +294,7 @@ x=12..13  右手臂（正视）
 
 这些数字不是"大概"，是手算出来的：躯干 `_rect(..., 4, 11, 8, 8)`，头 `_rect(..., 5, 5, 6, 7)`，两条腿分别从 `x=4` 和 `x=10` 开始（正视站立时）。
 
-**绘制顺序**在 220–283 行，必须记住：
+**绘制顺序**在 243–306 行，必须记住：
 
 ```text
 腿 → 身体 → 手臂 → 头 → 头发/帽子 → 五官
@@ -296,7 +312,7 @@ x=12..13  右手臂（正视）
 
 这就是"分层而不是渐变"的具体含义：**每一层是一个纯色块，靠覆盖关系造出前后。**
 
-### 4.5 第 176–224 行：侧面走路为什么不能照搬正面
+### 4.5 第 199–247 行：侧面走路为什么不能照搬正面
 
 先看正面/背面（`direction` 不是 left/right）：
 
@@ -355,7 +371,7 @@ if direction == "right":
 
 如果两层都翻，就会翻两次，右向又变回左向——这是第 7 节的坑之一。
 
-### 4.6 第 231–243 行：侧视只保留一条可见手臂
+### 4.6 第 254–266 行：侧视只保留一条可见手臂
 
 正面/背面画两条手臂：
 
@@ -380,7 +396,7 @@ _rect(surface, skin, 7, 16 + arm_offset, 2, 2)                # 近手
 
 这也解释了为什么侧视的 `arm_offset` 只影响 y：前后摆动在侧面看是上下/前后的一点点位移，不需要像正面那样左右甩。
 
-### 4.7 第 245–283 行：四种朝向靠"省略哪些像素"来区分
+### 4.7 第 268–306 行：四种朝向靠"省略哪些像素"来区分
 
 头和帽子先画：
 
@@ -388,7 +404,7 @@ _rect(surface, skin, 7, 16 + arm_offset, 2, 2)                # 近手
 _rect(surface, skin, 5, 5, 6, 7)   # 脸
 ```
 
-然后按 `accessory` 画头发/帽子（248–268 行），最后画五官（270–283 行）。
+然后按 `accessory` 画头发/帽子（271–291 行），最后画五官（293–306 行）。
 
 四种朝向的差异全部在"五官"这一段：
 
@@ -408,7 +424,7 @@ _rect(surface, skin, 5, 5, 6, 7)   # 脸
 
 为什么用"省略"而不是"建模"？因为这块画布只有 16×24，脸只有 6×7。你没有足够的像素去画透视、颧骨、耳朵；**朝向只能靠"哪些特征存在/消失"来读。** 这也让代码非常短：三个 `if` 分支就够了。
 
-### 4.8 第 288–314 行：放大、镜像和缓存
+### 4.8 第 311–337 行：放大、镜像和缓存
 
 ```python
 @lru_cache(maxsize=32)
@@ -442,7 +458,7 @@ def make_character_frames(look_name: str) -> dict[str, list[pygame.Surface]]:
 
 `maxsize=32` 足够容纳 5 个 look；如果以后加很多 NPC，可以调大，或者干脆不设上限（角色数量是有限的）。
 
-### 4.9 第 322–389 行：树、栅栏、石头
+### 4.9 第 345–367、393–435 行：树、栅栏、石头
 
 **树**（`make_tree`）：
 
@@ -457,7 +473,7 @@ dx, dy = offsets[variant % len(offsets)]
 - 树冠用 5 个圆叠出来：1 个深色大圆打底 → 2 个中间色圆 → 2 个亮色圆；
 - 最后 6 个 `3×3` 的亮色方块做"点簇高光"。
 
-注意 `64×80` 的树，树干在 `x=29..35`、`y=52..77`，树冠圆心在 `y=22..34`。**底部对齐**：`tilemap._add_tree()` 把图放在 `y = row*TILE - 48`，让树的底边正好落在格子底边附近。树的上半部分会伸到上面几格，这是故意的——树冠要盖住后面的东西。
+注意 `64×80` 的树，树干在 `x=29..35`、`y=52..77`，树冠圆心在 `y=22..34`。**底部对齐**：`tilemap._add_tree()` 把普通树放在 `y = row*TILE - 48`，让树的底边正好落在格子底边附近；堆叠版（370–390 行的 `make_tree_stack`）的合成图是 `82×98`，放置时再叠加 `TREE_STACK_SHIFT = (0, -18)`（08 篇 4.8）。树的上半部分会伸到上面几格，这是故意的——树冠要盖住后面的东西。
 
 **栅栏**（`make_fence`）：
 
@@ -478,9 +494,67 @@ pygame.draw.polygon(surface, COLOR_ROCK, [...])          # 主体
 pygame.draw.polygon(surface, COLOR_ROCK_LIGHT, [...])    # 左上高光
 ```
 
-石头的碰撞矩形比图小（`tilemap.py:427` 是 `24×16`，图是 `32×24`），这是故意的：脚可以稍微压到石头边缘，走起来不会"隔空卡住"。
+石头的碰撞矩形比图小（`tilemap.py:468` 是 `24×16`，图是 `32×24`），这是故意的：脚可以稍微压到石头边缘，走起来不会"隔空卡住"。
 
-### 4.10 第 397–544 行：四种建筑和中文招牌
+### 4.10 第 51–65、370–390、593–623 行：Sprite Stack 包装
+
+这一节是原型接入 `art.py` 的部分：不改原来的 `make_tree()` / `make_building()`，只在它们外面再包一层。
+
+**参数**（51–65 行）：
+
+```python
+TREE_STACK_DEPTH = 10
+BUILDING_STACK_DEPTH = 9
+TREE_STACK_SHIFT = stack_placement_shift(TREE_STACK_DEPTH, DEFAULT_STACK_STEP)
+BUILDING_STACK_SHIFT = stack_placement_shift(BUILDING_STACK_DEPTH, DEFAULT_STACK_STEP)
+```
+
+`DEFAULT_STACK_STEP` 是 `(2, 2)`，来自 `game/sprite_stack.py`。代入公式：
+
+| 物件 | 原尺寸 | 层数 | 合成后尺寸 | 放置偏移 |
+| --- | --- | ---: | --- | --- |
+| 树 | 64×80 | 10（1 原图 + 9 剪影） | 82×98 | `(0, -18)` |
+| 海生船屋 | 160×96 | 9（1 原图 + 8 剪影） | 176×112 | `(0, -16)` |
+
+注意 `TREE_STACK_SHIFT` 是**在模块导入时**算好的常量；它只取决于层数和步长，不需要等贴图画出来。`tilemap.py` 直接 import 这两个常量（见 08 篇 4.8 的树放置）。
+
+**树的包装**（370–390 行）：
+
+```python
+@lru_cache(maxsize=8)
+def make_tree_stack(variant: int = 0) -> pygame.Surface:
+    return extrude_stack(
+        make_tree(variant),
+        depth=TREE_STACK_DEPTH,
+        near_shade=0.82,
+        far_shade=0.46,
+    )
+```
+
+- 第 0 层就是 `make_tree(variant)` 的原图，没有重画；
+- `extrude_stack()` 自动取平均色生成剪影，越靠后越暗（0.82 → 0.46）；
+- 返回一张 `SRCALPHA` 合成图，调用方只看到"一张更大的图"。
+
+**建筑的包装**（593–623 行）：
+
+```python
+@lru_cache(maxsize=8)
+def make_building_stack(name, width, height, kind, roof_color=(150, 74, 62)):
+    return extrude_stack(
+        make_building(name, width, height, kind, roof_color),
+        depth=BUILDING_STACK_DEPTH,
+        near_shade=0.80,
+        far_shade=0.46,
+    )
+```
+
+它的参数和 `make_building()` 完全一致，所以 `Building.ensure_surface()` 才能只用一个布尔开关选择工厂函数（08 篇 4.3）。
+
+**为什么要 `lru_cache`？** 合成一张图要 blit 约 10 次。没有缓存时，每次构造树/房子都会重新合成；有了缓存，同一种 `variant` 或同一栋楼只合成一次。主循环里 `Drawable.draw()` 仍然只做一次 `target.blit()`，所以这是**启动成本**而不是**每帧成本**。
+
+**局限**：剪影只取整张图的平均色。它能让右侧和顶部出现一层暗面、产生体积感，但不会把木纹/瓦片真的延伸到侧面；它也不是 3D 模型，不能旋转视角。要更真实，需要为每层手绘不同纹理，或从体素数据切层。原理和完整 API 在 18 篇。
+
+### 4.11 第 443–590 行：四种建筑和中文招牌
 
 `_draw_sign()` 负责所有建筑门口的小木牌：
 
@@ -516,10 +590,10 @@ pygame.draw.ellipse(
 
 | kind | 构成 | 行号 |
 | --- | --- | --- |
-| `"stall"` | 四根柱子、柜台、红白条纹雨棚（7 条）、柜台上的鱼、招牌 | 434–460 |
-| `"shed"` | 木板墙（每 8 像素一条横线）、三角屋顶、大门、窗、挂着的工具、招牌 | 462–486 |
-| `"studio"` | 奶油墙、蓝屋顶、十字大窗、门、招牌 | 488–511 |
-| 默认 `"house"` | 木墙横线、三角屋顶、烟囱、两扇窗、门和门把手、招牌 | 513–540 |
+| `"stall"` | 四根柱子、柜台、红白条纹雨棚（7 条）、柜台上的鱼、招牌 | 484–510 |
+| `"shed"` | 木板墙（每 8 像素一条横线）、三角屋顶、大门、窗、挂着的工具、招牌 | 512–536 |
+| `"studio"` | 奶油墙、蓝屋顶、十字大窗、门、招牌 | 538–561 |
+| 默认 `"house"` | 木墙横线、三角屋顶、烟囱、两扇窗、门和门把手、招牌 | 563–590 |
 
 几个值得注意的细节：
 
@@ -528,7 +602,7 @@ pygame.draw.ellipse(
 - **未知 `kind` 会落到默认 house**，不会报错。拼错 `"studoi"` 会得到一栋船屋，而不是异常。
 - 鱼摊的雨棚用 7 条梯形 `polygon` 拼出来，条纹宽度 `max(10, width // 7)`，所以窄建筑也不会把条纹挤成 1 像素。
 
-### 4.11 第 547–622 行：船、画架、木箱
+### 4.12 第 626–701 行：船、画架、木箱
 
 **船**（`make_boat`）：
 
@@ -602,6 +676,14 @@ base = (146, 108, 66) if variant % 2 == 0 else (120, 92, 62)
 - **边界**：负 variant 也能取模，得到 0..3 的偏移。
 - **谁在用**：`tilemap._add_tree()`。
 
+### `make_tree_stack(variant: int = 0) -> pygame.Surface`
+
+- **输入**：`variant`，传给 `make_tree()`。
+- **输出**：82×98、`SRCALPHA` 的合成图（64×80 的树 + 9 层剪影，每层偏 `(2, 2)`）。
+- **副作用**：`lru_cache(maxsize=8)`；第一次调用会合成一次并缓存。
+- **边界**：放置时必须加上 `TREE_STACK_SHIFT == (0, -18)`，否则底边会上移 18 像素。
+- **谁在用**：`tilemap._add_tree()`，只对 `STACKED_TREE_TILES` 里的树。
+
 ### `make_fence(horizontal: bool) -> pygame.Surface`
 
 - **输入**：`True` 画横排，`False` 画竖排。
@@ -628,7 +710,15 @@ base = (146, 108, 66) if variant % 2 == 0 else (120, 92, 62)
 - **输出**：`width×height`、`SRCALPHA`、底部对齐的建筑图。
 - **副作用**：调用 `load_font(12)`（字体有缓存）；不修改全局状态。
 - **边界**：`width` 太小会导致柱子/柜台坐标为负或重叠；当前最小是 128×64。
-- **谁在用**：`Building.ensure_surface()`。
+- **谁在用**：`Building.ensure_surface()`（`stacked=False` 时）。
+
+### `make_building_stack(name, width, height, kind, roof_color=(150, 74, 62)) -> pygame.Surface`
+
+- **输入**：与 `make_building()` 完全相同（`roof_color` 需要可哈希，才能作为 `lru_cache` 的键）。
+- **输出**：`(width+16) × (height+16)`、`SRCALPHA` 的合成图（9 层，其中 8 层剪影）。
+- **副作用**：`lru_cache(maxsize=8)`；同参数第二次调用返回同一张图。
+- **边界**：放置时必须加上 `BUILDING_STACK_SHIFT == (0, -16)`，`base_y` 仍等于 `building.rect.bottom`。
+- **谁在用**：`Building.ensure_surface()`（`stacked=True` 时，目前只有海生船屋）。
 
 ### `make_boat(width: int, height: int, name: str, hull_color=..., sail_color=...) -> pygame.Surface`
 
@@ -651,8 +741,9 @@ base = (146, 108, 66) if variant % 2 == 0 else (120, 92, 62)
 | 方向 | 文件 | 约定 |
 | --- | --- | --- |
 | 我调用 | `settings.py` | 颜色常量、`load_font`；不直接读 `TILE` |
+| 我调用 | `game/sprite_stack.py` | `extrude_stack()` 把 2D 图挤出多层剪影；`stack_placement_shift()` 算放置偏移 |
 | 我被调用 | `game/sprites.py` | 传 `"player"` 或角色 id，拿四方向三帧 |
-| 我被调用 | `game/tilemap.py` | 传像素宽高、建筑 kind、船名；拿底部对齐的 `Surface` |
+| 我被调用 | `game/tilemap.py` | 传像素宽高、建筑 kind、船名；拿底部对齐的 `Surface`（堆叠版还配合 `*_STACK_SHIFT` 放置） |
 | 我间接被调用 | `game/world.py` | 通过 `Actor.draw()` / `Drawable.draw()` blit |
 | 数据契约 | `data.py` | `NPC_LOOKS` 的键必须等于 `Character.id` |
 | 尺寸契约 | `tilemap.py` | 建筑/船先算 `tile_w * TILE`，再传进来 |
@@ -660,12 +751,12 @@ base = (146, 108, 66) if variant % 2 == 0 else (120, 92, 62)
 三个最重要的契约：
 
 1. **角色 id 一致。** `NPC_LOOKS` 的键、`data.py` 的 `id`、`tilemap.npc_tiles` 的键、`buildings` 的键，四处必须对得上。
-2. **底部对齐。** 建筑和船的图都是从底边往上画的；`tilemap` 用 `base_y = rect.bottom` 排序，`blit` 的 y 就是 `rect.y`，所以图的高度必须等于 `rect.height`。
+2. **底部对齐。** 普通建筑/船/树的图都是从底边往上画的，放置 y 就是原图顶边；Stack 版虽然向上、向右各多出 `(层数-1)*step`，但合成图里的第 0 层仍在原位，只要放置时加上 `*_STACK_SHIFT`（y 提前），底边就仍与 `base_y` 重合。这要求"层数"和"放置偏移"成对修改，不能只改其中一个。
 3. **返回带 alpha。** 所有会被叠到地图上的图都用 `SRCALPHA`；地面大图是例外（它是不透明的底层）。
 
 ### 6.1 一个重构思考：`make_building` 的 128 行分支
 
-`make_building()` 从 413 行到 540 行，四个 `if` 分支各画一种建筑，共享的只有"建画布 + 底部阴影 + 招牌"。现在这样写的好处是：**读一个 kind 时，不用在四个函数之间跳。** 对教学项目，这是合理的。
+`make_building()` 从 463 行到 590 行，四个 `if` 分支各画一种建筑，共享的只有"建画布 + 底部阴影 + 招牌"。现在这样写的好处是：**读一个 kind 时，不用在四个函数之间跳。** 对教学项目，这是合理的。
 
 如果以后要加第五、第六种建筑，可以考虑：
 
@@ -796,7 +887,7 @@ for character in load_characters():
 
 ### 练习 1（简单）：给玩家换一件红衣服
 
-只改 `PLAYER_LOOK`（51–61 行），不动画法：
+只改 `PLAYER_LOOK`（74–84 行），不动画法：
 
 ```python
 "shirt": (188, 72, 62),        # 红色雨衣
@@ -808,7 +899,7 @@ for character in load_characters():
 
 ### 练习 2（中等）：加一种 `"headband"` 头饰
 
-在 `_draw_character()` 的帽子分支里加一个 `elif`（265 行 `else` 之前）：
+在 `_draw_character()` 的帽子分支里加一个 `elif`（290 行 `else` 之前）：
 
 ```python
 elif accessory == "headband":
@@ -928,7 +1019,8 @@ game/art.py 的职责：用代码画像素图，不负责位置/碰撞/排序
   侧视只保留一条可见手臂
 
 缓存：
-  make_character_frames / make_tree / make_fence / make_rock / make_crate
+  make_character_frames / make_tree / make_tree_stack / make_fence
+  make_rock / make_building_stack / make_crate
   返回共享 Surface，别在上面继续画
   改调色板后 restart 或 cache_clear()
 
@@ -937,6 +1029,13 @@ game/art.py 的职责：用代码画像素图，不负责位置/碰撞/排序
   width/height 是像素尺寸，由 tilemap 的 rect 传入
   house / stall / shed / studio；未知 kind → house
   底部阴影 + 中文招牌（load_font(12)）
+
+Sprite Stack 原型（sprite_stack.py + art.py 包装）：
+  树: make_tree_stack -> 64×80 变 82×98，TREE_STACK_SHIFT=(0,-18)
+  房: make_building_stack -> 矩形尺寸各 +16，BUILDING_STACK_SHIFT=(0,-16)
+  启动时合成并 lru_cache；运行时仍是一张 Surface、一次 blit
+  放置时加 shift，第 0 层回原位、底边/base_y 不变
+  剪影是平均色，不会把木纹/瓦片延伸到侧面
 
 调试：
   F3 看碰撞，不看画

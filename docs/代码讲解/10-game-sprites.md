@@ -175,7 +175,7 @@ class Actor:
 
 `speed` 用 keyword-only（`*` 后面），避免 `Actor("a", "b", 1, 2, 3)` 这种看不出第五个参数是什么的调用。
 
-`frames` 来自 `art.make_character_frames`，那个函数带 `@lru_cache`（`art.py:288`），所以同 `look_id` 的所有角色**共享同一组 Surface**。这意味着：你绝对不能对 `self.frames[...]` 做 `fill()`、`set_alpha()` 之类的原地修改，否则所有同外观角色一起变。只读、只 `blit` 是安全的。
+`frames` 来自 `art.make_character_frames`，那个函数带 `@lru_cache`（`art.py:311`），所以同 `look_id` 的所有角色**共享同一组 Surface**。这意味着：你绝对不能对 `self.frames[...]` 做 `fill()`、`set_alpha()` 之类的原地修改，否则所有同外观角色一起变。只读、只 `blit` 是安全的。
 
 ### 4.2 第 74–84 行：`feet_rect` 的真实数字
 
@@ -312,7 +312,7 @@ screen_y - 8  ┌────────┐ 影子顶（28×10）
 
 `name_anchor`（132–135 行）返回 `screen_y - 54`：精灵顶在 `-46`，名字再高 8 像素，正好悬在头顶。
 
-> **性能细节**：`make_shadow(28, 10)` 每帧、每个角色都新建一个 Surface（`art.py:130` 没有 `lru_cache`）。5 个角色 × 60 FPS = 每秒 300 个 28×10 的 Surface。量不大，但完全没必要。见第 8 节练习 1。
+> **性能细节**：`make_shadow(28, 10)` 每帧、每个角色都新建一个 Surface（`art.py:153` 没有 `lru_cache`）。5 个角色 × 60 FPS = 每秒 300 个 28×10 的 Surface。量不大，但完全没必要。见第 8 节练习 1。
 
 ### 4.7 第 158–196 行：`Player.update` 的五个步骤
 
@@ -383,7 +383,7 @@ def _can_stand(self, x, y, town_map, npcs) -> bool:
 
 两道门：
 
-1. `town_map.rect_walkable(feet)`：地图边界、不可走格子、建筑/树/石头的 `solid_rects`（`tilemap.py:610-635`）。
+1. `town_map.rect_walkable(feet)`：地图边界、不可走格子、建筑/树/石头的 `solid_rects`（`tilemap.py:653-678`）。
 2. 任意 NPC 的脚与自己的脚相交 → 不能站。
 
 **为什么不检查玩家自己？** `npcs` 列表里只有 NPC，玩家不在里面。NPC 也不会反过来检查玩家（它根本不移动），所以不会出现"互相推"的循环。
@@ -432,7 +432,7 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 - **参数**：显示名、外观 id、脚底世界坐标、每秒速度。
 - **副作用**：调用 `make_character_frames(look_id)`；有缓存，重复创建同外观角色很便宜。
 - **初始状态**：朝下、站立、`frame=0`。
-- **边界**：`look_id` 不存在时 `art` 会退回玩家调色板（`art.py:298`），不会崩。
+- **边界**：`look_id` 不存在时 `art` 会退回玩家调色板（`art.py:321`），不会崩。
 
 ### `feet_rect`（property）
 
@@ -510,7 +510,7 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 | 我依赖 | `settings.py` | `PLAYER_SPEED`、`PLAYER_FEET_WIDTH/HEIGHT` |
 | 我被创建 | `game/world.py:54-72` | 玩家和 NPC 的脚底坐标由格子中心算出 |
 | 我被更新 | `game/world.py:193-201` | 对话打开时冻结玩家，但 NPC 仍转头 |
-| 我调用地图 | `game/tilemap.py:610` | `rect_walkable(feet)` |
+| 我调用地图 | `game/tilemap.py:653` | `rect_walkable(feet)` |
 | 我被排序 | `game/world.py:269-273` | 按 `base_y` |
 | 我被绘制 | `game/world.py:275-277` | `item.draw(screen, camera)` |
 | 我服务 UI | `game/ui.py:603-610` | 缺少大立绘时，对话框回退头像取 `npc.frames["down"][0]` |
