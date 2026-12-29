@@ -22,6 +22,7 @@
 - [建议的阅读顺序](#建议的阅读顺序)
 - [逐文件代码讲解（教材级）](docs/代码讲解/README.md)
 - [运行测试](#运行测试)
+- [美术素材（新主地图，待接入）](#美术素材新主地图待接入)
 - [截图模式](#截图模式)
 - [常见问题](#常见问题)
 
@@ -42,6 +43,7 @@
 > 场景、树、船、房子和地图上的像素小人由 `game/art.py` 里的函数一块块画出来；
 > Sprite Stack 的通用合成算法在 `game/sprite_stack.py`；
 > 对话框里的大立绘是外部生成的透明 PNG，放在 `assets/portraits/` 下。
+> 新主地图（96×64 格）的底图、建筑、道具和角色素材已经预处理并放在 `assets/` 下，见[美术素材（新主地图，待接入）](#美术素材新主地图待接入)。
 
 ---
 
@@ -233,7 +235,15 @@ PygameFishmanTown/
 ├── characters/
 │   └── model.py            角色的 dataclass 契约（不要随意改字段）
 ├── assets/
-│   └── portraits/          四位居民的透明 PNG 大立绘（按角色 id 命名）
+│   ├── portraits/          四位居民的透明 PNG 大立绘（按角色 id 命名）
+│   ├── source/             新主地图的 12 张原始大图（只读，运行时不会加载）
+│   ├── map/                预处理后的 3072×2048 地面底图（96×64 格）
+│   ├── buildings/          切好的 21 栋建筑透明 PNG
+│   ├── props/              切好的 38 个道具透明 PNG
+│   ├── characters/         5 个角色 × 4 方向 × 3 帧（80×80 画布）
+│   └── manifest.json       切片清单：文件名、尺寸、来源 bbox、脚底锚点
+├── tools/
+│   └── prepare_assets.py   把 assets/source/ 的原始图预处理成上面的素材
 ├── game/
 │   ├── art.py              所有程序化像素画：角色、树、房子、船……（含堆叠包装）
 │   ├── sprite_stack.py     Sprite Stack 原型：剪影挤出、合成、尺寸与放置偏移公式
@@ -312,6 +322,56 @@ PygameFishmanTown/
 - 自由输入的提交会经 `World.handle_event` 路由到回复逻辑，提交后输入法被摘掉。
 
 改完地图后一定要跑一次测试，防止不小心把某条路堵死。
+
+---
+
+## 美术素材（新主地图，待接入）
+
+Copilot 生成的新主地图素材已经**全部放到位并预处理完成**，但目前游戏运行时仍然使用 `game/art.py` 里的旧程序化画面（44×38 格），**还没有切换到这些新素材**。这一步是为下一步接入 96×64 主地图做准备。
+
+### 原始图（`assets/source/`，共 12 张）
+
+| 文件 | 尺寸 | 内容 |
+| --- | --- | --- |
+| `ground_map.png` | 1536×1024 | 纯地形底图：海、沙滩、河与瀑布、三座桥、广场、石阶、码头栈桥、山丘 |
+| `buildings_town.png` | 1536×1024 | 6 栋公共建筑：海神庙、镇公所、杂货铺、面包坊、客栈、诊所 |
+| `buildings_harbor.png` | 1536×1024 | 7 栋港口建筑：阿木修船棚、海生船屋、仓库、小满鱼摊、鱼市、苏遥画室、灯塔 |
+| `buildings_houses.png` | 1536×1024 | 8 栋住宅（品红底） |
+| `props_nature.png` | 1536×1024 | 8 棵树、3 簇花丛、3 组岩石 |
+| `props_harbor.png` | 1536×1024 | 3 条船 + 木桶、木箱、鱼篮、鱼桶、渔网、缆绳、木桩等 13 件（品红底） |
+| `props_town.png` | 1024×1024 | 路灯、长椅、锚形花坛、告示牌、花箱、花盆、石花槽、木推车等 11 件（已修正推车轮子） |
+| `char_player.png`、`char_chen_haisheng.png`、`char_lin_xiaoman.png`、`char_amu.png`、`char_su_yao.png` | 1024×1536 | 5 个角色，4 行（下/上/左/右）× 3 列（站立/迈步 A/迈步 B） |
+
+### 预处理脚本
+
+在项目根目录执行：
+
+```powershell
+.\.venv\Scripts\python -X utf8 tools\prepare_assets.py
+```
+
+脚本只读 `assets/source/`，重新生成下面这些**游戏可直接加载**的素材：
+
+- `assets/map/ground_map.png`：3072×2048（2 倍放大，正好 96×64 格 @32px）；
+- `assets/buildings/*.png`：21 栋建筑，透明底、裁到内容、四周留 3px 透明边；
+- `assets/props/*.png`：38 个道具，同上；
+- `assets/characters/<id>/<direction>_<frame>.png`：`down/up/left/right` × `0/1/2` 共 60 帧，统一缩放到 64px 高、放在 80×80 画布上，脚底对齐 `y = 78`、水平居中；
+- `assets/manifest.json`：每个切片的 `id`、中文 `label`、来源图、尺寸、原始 bbox，以及角色帧的脚底锚点 `[40, 78]`。
+
+处理规则：
+
+- **真透明图**（`buildings_town`、`buildings_harbor`、`props_nature`、`props_town` 和 5 张角色图）：只把 `alpha < 8` 的底噪清零；
+- **品红底图**（`buildings_houses`、`props_harbor`）：把接近 `#FF00FF` 的像素抠成透明，并对贴着背景的一圈边缘做去紫边（despill）；
+- **切片**：按连通域掩码切，而不是只按外接矩形切——`props_town.png` 里双头路灯和长椅的外接框有重叠，只按矩形裁会把邻居的像素带进来；
+- 脚本自带两条安全检查：实际切出的物件数必须和规格一致、切片四条边不能出现不透明像素，否则直接报错。
+
+### 素材命名约定
+
+- 建筑 `id`：`sea_temple`、`town_hall`、`grocery_store`、`bakery`、`inn`、`clinic`、`amu_boatyard`、`chen_haisheng_boathouse`、`warehouse`、`lin_xiaoman_stall`、`fish_market`、`su_yao_studio`、`lighthouse`、`house_01`–`house_08`；其中 4 栋建筑在 `manifest.json` 里带 `npc_id`，对应 `data.py` 里的真实角色；
+- 道具 `id`：`tree_01`–`tree_08`、`bush_01`–`bush_03`、`rock_01`–`rock_03`、`boat_fishing_01`/`boat_fishing_02`/`boat_rowboat`、`barrel`、`barrel_open`、`crate`、`crate_open`、`fish_basket`、`fish_bucket`、`fishing_net`、`rope_coil`、`dock_post_01`/`dock_post_02`、`street_lamp_01`/`street_lamp_02`、`bench_01`/`bench_02`、`anchor_planter`、`notice_board_roofed`、`sign_board`、`flower_box`、`flower_pot`、`flower_planter_stone`、`handcart`；
+- 建筑和道具切片保留的是**原始分辨率**（例如海神庙 564×413、最大树 449×371），接入时要按地块缩放到游戏尺寸；角色帧已经是游戏尺寸（高约 64px）。
+
+> 注意：`npc_id = "player"` 的 `player` 只用于区分玩家帧文件，不要放进 `TownMap.npc_tiles`；`npc_tiles` 只能放 `data.py` 中真实存在的 4 个角色 id。
 
 ---
 

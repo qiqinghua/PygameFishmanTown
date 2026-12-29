@@ -1,0 +1,2059 @@
+{
+  "note": "由 tools/prepare_assets.py 从 assets/source/ 生成；不要手改生成文件。",
+  "map": {
+    "file": "map/ground_map.png",
+    "source": "source/ground_map.png",
+    "source_size": [
+      1536,
+      1024
+    ],
+    "scale": 2,
+    "cols": 96,
+    "rows": 64,
+    "tile": 32,
+    "width": 3072,
+    "height": 2048
+  },
+  "buildings": [
+    {
+      "id": "sea_temple",
+      "label": "海神庙",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/sea_temple.png",
+      "size": [
+        564,
+        413
+      ],
+      "bbox": [
+        58,
+        95,
+        564,
+        413
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "town_hall",
+      "label": "镇公所",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/town_hall.png",
+      "size": [
+        417,
+        488
+      ],
+      "bbox": [
+        653,
+        16,
+        417,
+        488
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "grocery_store",
+      "label": "杂货铺",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/grocery_store.png",
+      "size": [
+        331,
+        381
+      ],
+      "bbox": [
+        1129,
+        125,
+        331,
+        381
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bakery",
+      "label": "面包坊",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/bakery.png",
+      "size": [
+        347,
+        390
+      ],
+      "bbox": [
+        161,
+        571,
+        347,
+        390
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "inn",
+      "label": "客栈",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/inn.png",
+      "size": [
+        380,
+        411
+      ],
+      "bbox": [
+        638,
+        554,
+        380,
+        411
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "clinic",
+      "label": "诊所",
+      "group": "town",
+      "source": "source/buildings_town.png",
+      "file": "buildings/clinic.png",
+      "size": [
+        315,
+        385
+      ],
+      "bbox": [
+        1117,
+        577,
+        315,
+        385
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "amu_boatyard",
+      "label": "阿木修船棚",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/amu_boatyard.png",
+      "size": [
+        573,
+        422
+      ],
+      "bbox": [
+        16,
+        67,
+        573,
+        422
+      ],
+      "magenta_keyed": false,
+      "npc_id": "amu"
+    },
+    {
+      "id": "chen_haisheng_boathouse",
+      "label": "海生船屋",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/chen_haisheng_boathouse.png",
+      "size": [
+        419,
+        435
+      ],
+      "bbox": [
+        607,
+        66,
+        419,
+        435
+      ],
+      "magenta_keyed": false,
+      "npc_id": "chen_haisheng"
+    },
+    {
+      "id": "warehouse",
+      "label": "仓库",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/warehouse.png",
+      "size": [
+        460,
+        374
+      ],
+      "bbox": [
+        1056,
+        103,
+        460,
+        374
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "lin_xiaoman_stall",
+      "label": "小满鱼摊",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/lin_xiaoman_stall.png",
+      "size": [
+        322,
+        247
+      ],
+      "bbox": [
+        25,
+        656,
+        322,
+        247
+      ],
+      "magenta_keyed": false,
+      "npc_id": "lin_xiaoman"
+    },
+    {
+      "id": "fish_market",
+      "label": "鱼市",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/fish_market.png",
+      "size": [
+        396,
+        274
+      ],
+      "bbox": [
+        379,
+        640,
+        396,
+        274
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "su_yao_studio",
+      "label": "苏遥画室",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/su_yao_studio.png",
+      "size": [
+        313,
+        355
+      ],
+      "bbox": [
+        814,
+        581,
+        313,
+        355
+      ],
+      "magenta_keyed": false,
+      "npc_id": "su_yao"
+    },
+    {
+      "id": "lighthouse",
+      "label": "灯塔",
+      "group": "harbor",
+      "source": "source/buildings_harbor.png",
+      "file": "buildings/lighthouse.png",
+      "size": [
+        289,
+        407
+      ],
+      "bbox": [
+        1207,
+        523,
+        289,
+        407
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "house_01",
+      "label": "住宅 1",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_01.png",
+      "size": [
+        320,
+        423
+      ],
+      "bbox": [
+        42,
+        48,
+        320,
+        423
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_02",
+      "label": "住宅 2",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_02.png",
+      "size": [
+        360,
+        337
+      ],
+      "bbox": [
+        391,
+        133,
+        360,
+        337
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_03",
+      "label": "住宅 3",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_03.png",
+      "size": [
+        336,
+        418
+      ],
+      "bbox": [
+        778,
+        49,
+        336,
+        418
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_04",
+      "label": "住宅 4",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_04.png",
+      "size": [
+        363,
+        353
+      ],
+      "bbox": [
+        1153,
+        113,
+        363,
+        353
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_05",
+      "label": "住宅 5",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_05.png",
+      "size": [
+        349,
+        345
+      ],
+      "bbox": [
+        21,
+        602,
+        349,
+        345
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_06",
+      "label": "住宅 6",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_06.png",
+      "size": [
+        350,
+        400
+      ],
+      "bbox": [
+        390,
+        547,
+        350,
+        400
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_07",
+      "label": "住宅 7",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_07.png",
+      "size": [
+        351,
+        346
+      ],
+      "bbox": [
+        758,
+        604,
+        351,
+        346
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "house_08",
+      "label": "住宅 8",
+      "group": "houses",
+      "source": "source/buildings_houses.png",
+      "file": "buildings/house_08.png",
+      "size": [
+        384,
+        400
+      ],
+      "bbox": [
+        1130,
+        551,
+        384,
+        400
+      ],
+      "magenta_keyed": true
+    }
+  ],
+  "props": [
+    {
+      "id": "tree_01",
+      "label": "树 1",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_01.png",
+      "size": [
+        449,
+        371
+      ],
+      "bbox": [
+        17,
+        17,
+        449,
+        371
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_02",
+      "label": "树 2",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_02.png",
+      "size": [
+        412,
+        369
+      ],
+      "bbox": [
+        493,
+        16,
+        412,
+        369
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_03",
+      "label": "树 3",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_03.png",
+      "size": [
+        266,
+        277
+      ],
+      "bbox": [
+        932,
+        103,
+        266,
+        277
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_04",
+      "label": "树 4",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_04.png",
+      "size": [
+        281,
+        365
+      ],
+      "bbox": [
+        1238,
+        19,
+        281,
+        365
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_05",
+      "label": "树 5",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_05.png",
+      "size": [
+        402,
+        320
+      ],
+      "bbox": [
+        25,
+        426,
+        402,
+        320
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_06",
+      "label": "树 6",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_06.png",
+      "size": [
+        370,
+        317
+      ],
+      "bbox": [
+        469,
+        429,
+        370,
+        317
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_07",
+      "label": "树 7",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_07.png",
+      "size": [
+        118,
+        341
+      ],
+      "bbox": [
+        909,
+        405,
+        118,
+        341
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "tree_08",
+      "label": "树 8",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/tree_08.png",
+      "size": [
+        422,
+        321
+      ],
+      "bbox": [
+        1096,
+        422,
+        422,
+        321
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bush_01",
+      "label": "花丛 1",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/bush_01.png",
+      "size": [
+        203,
+        158
+      ],
+      "bbox": [
+        22,
+        806,
+        203,
+        158
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bush_02",
+      "label": "花丛 2",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/bush_02.png",
+      "size": [
+        206,
+        159
+      ],
+      "bbox": [
+        264,
+        805,
+        206,
+        159
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bush_03",
+      "label": "花丛 3",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/bush_03.png",
+      "size": [
+        202,
+        158
+      ],
+      "bbox": [
+        505,
+        806,
+        202,
+        158
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "rock_01",
+      "label": "岩石 1",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/rock_01.png",
+      "size": [
+        216,
+        161
+      ],
+      "bbox": [
+        737,
+        803,
+        216,
+        161
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "rock_02",
+      "label": "岩石 2",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/rock_02.png",
+      "size": [
+        236,
+        148
+      ],
+      "bbox": [
+        981,
+        814,
+        236,
+        148
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "rock_03",
+      "label": "岩石 3",
+      "group": "nature",
+      "source": "source/props_nature.png",
+      "file": "props/rock_03.png",
+      "size": [
+        270,
+        130
+      ],
+      "bbox": [
+        1246,
+        823,
+        270,
+        130
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "boat_fishing_01",
+      "label": "渔船 1",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/boat_fishing_01.png",
+      "size": [
+        460,
+        389
+      ],
+      "bbox": [
+        62,
+        20,
+        460,
+        389
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "boat_fishing_02",
+      "label": "渔船 2",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/boat_fishing_02.png",
+      "size": [
+        410,
+        397
+      ],
+      "bbox": [
+        588,
+        14,
+        410,
+        397
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "boat_rowboat",
+      "label": "小划艇",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/boat_rowboat.png",
+      "size": [
+        398,
+        221
+      ],
+      "bbox": [
+        1068,
+        181,
+        398,
+        221
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "barrel",
+      "label": "木桶",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/barrel.png",
+      "size": [
+        179,
+        232
+      ],
+      "bbox": [
+        74,
+        447,
+        179,
+        232
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "barrel_open",
+      "label": "开口木桶",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/barrel_open.png",
+      "size": [
+        194,
+        183
+      ],
+      "bbox": [
+        342,
+        490,
+        194,
+        183
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "crate",
+      "label": "木箱",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/crate.png",
+      "size": [
+        225,
+        220
+      ],
+      "bbox": [
+        616,
+        456,
+        225,
+        220
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "crate_open",
+      "label": "开口木箱",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/crate_open.png",
+      "size": [
+        250,
+        199
+      ],
+      "bbox": [
+        924,
+        475,
+        250,
+        199
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "fish_basket",
+      "label": "鱼篮",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/fish_basket.png",
+      "size": [
+        241,
+        211
+      ],
+      "bbox": [
+        1239,
+        460,
+        241,
+        211
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "fish_bucket",
+      "label": "鱼桶",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/fish_bucket.png",
+      "size": [
+        268,
+        233
+      ],
+      "bbox": [
+        48,
+        743,
+        268,
+        233
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "fishing_net",
+      "label": "渔网",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/fishing_net.png",
+      "size": [
+        342,
+        223
+      ],
+      "bbox": [
+        347,
+        743,
+        342,
+        223
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "rope_coil",
+      "label": "缆绳",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/rope_coil.png",
+      "size": [
+        243,
+        216
+      ],
+      "bbox": [
+        720,
+        769,
+        243,
+        216
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "dock_post_01",
+      "label": "码头木桩 1",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/dock_post_01.png",
+      "size": [
+        160,
+        271
+      ],
+      "bbox": [
+        1030,
+        711,
+        160,
+        271
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "dock_post_02",
+      "label": "码头木桩 2",
+      "group": "harbor",
+      "source": "source/props_harbor.png",
+      "file": "props/dock_post_02.png",
+      "size": [
+        165,
+        264
+      ],
+      "bbox": [
+        1284,
+        720,
+        165,
+        264
+      ],
+      "magenta_keyed": true
+    },
+    {
+      "id": "street_lamp_01",
+      "label": "单头路灯",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/street_lamp_01.png",
+      "size": [
+        78,
+        291
+      ],
+      "bbox": [
+        100,
+        29,
+        78,
+        291
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "street_lamp_02",
+      "label": "双头路灯",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/street_lamp_02.png",
+      "size": [
+        186,
+        290
+      ],
+      "bbox": [
+        268,
+        30,
+        186,
+        290
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bench_01",
+      "label": "木长椅",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/bench_01.png",
+      "size": [
+        283,
+        227
+      ],
+      "bbox": [
+        440,
+        93,
+        283,
+        227
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "bench_02",
+      "label": "石墩长椅",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/bench_02.png",
+      "size": [
+        269,
+        168
+      ],
+      "bbox": [
+        733,
+        147,
+        269,
+        168
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "anchor_planter",
+      "label": "锚形花坛",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/anchor_planter.png",
+      "size": [
+        255,
+        276
+      ],
+      "bbox": [
+        24,
+        351,
+        255,
+        276
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "notice_board_roofed",
+      "label": "带顶告示牌",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/notice_board_roofed.png",
+      "size": [
+        226,
+        265
+      ],
+      "bbox": [
+        269,
+        358,
+        226,
+        265
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "sign_board",
+      "label": "木告示牌",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/sign_board.png",
+      "size": [
+        203,
+        253
+      ],
+      "bbox": [
+        501,
+        368,
+        203,
+        253
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "flower_box",
+      "label": "花箱",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/flower_box.png",
+      "size": [
+        276,
+        195
+      ],
+      "bbox": [
+        723,
+        405,
+        276,
+        195
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "flower_pot",
+      "label": "花盆",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/flower_pot.png",
+      "size": [
+        207,
+        254
+      ],
+      "bbox": [
+        51,
+        677,
+        207,
+        254
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "flower_planter_stone",
+      "label": "石花槽",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/flower_planter_stone.png",
+      "size": [
+        222,
+        262
+      ],
+      "bbox": [
+        278,
+        674,
+        222,
+        262
+      ],
+      "magenta_keyed": false
+    },
+    {
+      "id": "handcart",
+      "label": "木推车",
+      "group": "town",
+      "source": "source/props_town.png",
+      "file": "props/handcart.png",
+      "size": [
+        443,
+        270
+      ],
+      "bbox": [
+        533,
+        668,
+        443,
+        270
+      ],
+      "magenta_keyed": false
+    }
+  ],
+  "characters": {
+    "settings": {
+      "frame_height": 64,
+      "canvas": [
+        80,
+        80
+      ],
+      "baseline_y": 78,
+      "directions": [
+        "down",
+        "up",
+        "left",
+        "right"
+      ],
+      "frames": [
+        "stand",
+        "step_a",
+        "step_b"
+      ],
+      "foot_anchor": [
+        40,
+        78
+      ]
+    },
+    "characters": [
+      {
+        "id": "player",
+        "name": "玩家",
+        "npc_id": "player",
+        "source": "source/char_player.png",
+        "source_size": [
+          1024,
+          1536
+        ],
+        "scale_to_game": 0.1855,
+        "frames": {
+          "down": [
+            {
+              "frame": "stand",
+              "file": "characters/player/down_0.png",
+              "native_bbox": [
+                121,
+                36,
+                174,
+                345
+              ],
+              "scaled_size": [
+                32,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/player/down_1.png",
+              "native_bbox": [
+                427,
+                36,
+                175,
+                343
+              ],
+              "scaled_size": [
+                32,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/player/down_2.png",
+              "native_bbox": [
+                733,
+                38,
+                170,
+                342
+              ],
+              "scaled_size": [
+                32,
+                63
+              ]
+            }
+          ],
+          "up": [
+            {
+              "frame": "stand",
+              "file": "characters/player/up_0.png",
+              "native_bbox": [
+                122,
+                410,
+                173,
+                344
+              ],
+              "scaled_size": [
+                32,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/player/up_1.png",
+              "native_bbox": [
+                417,
+                409,
+                178,
+                345
+              ],
+              "scaled_size": [
+                33,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/player/up_2.png",
+              "native_bbox": [
+                728,
+                409,
+                175,
+                344
+              ],
+              "scaled_size": [
+                32,
+                64
+              ]
+            }
+          ],
+          "left": [
+            {
+              "frame": "stand",
+              "file": "characters/player/left_0.png",
+              "native_bbox": [
+                140,
+                781,
+                129,
+                347
+              ],
+              "scaled_size": [
+                24,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/player/left_1.png",
+              "native_bbox": [
+                407,
+                784,
+                186,
+                342
+              ],
+              "scaled_size": [
+                35,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/player/left_2.png",
+              "native_bbox": [
+                723,
+                784,
+                180,
+                343
+              ],
+              "scaled_size": [
+                33,
+                64
+              ]
+            }
+          ],
+          "right": [
+            {
+              "frame": "stand",
+              "file": "characters/player/right_0.png",
+              "native_bbox": [
+                135,
+                1155,
+                130,
+                349
+              ],
+              "scaled_size": [
+                24,
+                65
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/player/right_1.png",
+              "native_bbox": [
+                410,
+                1155,
+                191,
+                348
+              ],
+              "scaled_size": [
+                35,
+                65
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/player/right_2.png",
+              "native_bbox": [
+                727,
+                1158,
+                186,
+                348
+              ],
+              "scaled_size": [
+                35,
+                65
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "chen_haisheng",
+        "name": "陈海生",
+        "npc_id": "chen_haisheng",
+        "source": "source/char_chen_haisheng.png",
+        "source_size": [
+          1024,
+          1536
+        ],
+        "scale_to_game": 0.1803,
+        "frames": {
+          "down": [
+            {
+              "frame": "stand",
+              "file": "characters/chen_haisheng/down_0.png",
+              "native_bbox": [
+                85,
+                13,
+                209,
+                353
+              ],
+              "scaled_size": [
+                38,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/chen_haisheng/down_1.png",
+              "native_bbox": [
+                404,
+                12,
+                211,
+                357
+              ],
+              "scaled_size": [
+                38,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/chen_haisheng/down_2.png",
+              "native_bbox": [
+                724,
+                13,
+                211,
+                360
+              ],
+              "scaled_size": [
+                38,
+                65
+              ]
+            }
+          ],
+          "up": [
+            {
+              "frame": "stand",
+              "file": "characters/chen_haisheng/up_0.png",
+              "native_bbox": [
+                85,
+                397,
+                207,
+                354
+              ],
+              "scaled_size": [
+                37,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/chen_haisheng/up_1.png",
+              "native_bbox": [
+                396,
+                397,
+                217,
+                357
+              ],
+              "scaled_size": [
+                39,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/chen_haisheng/up_2.png",
+              "native_bbox": [
+                723,
+                397,
+                210,
+                360
+              ],
+              "scaled_size": [
+                38,
+                65
+              ]
+            }
+          ],
+          "left": [
+            {
+              "frame": "stand",
+              "file": "characters/chen_haisheng/left_0.png",
+              "native_bbox": [
+                84,
+                783,
+                185,
+                350
+              ],
+              "scaled_size": [
+                33,
+                63
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/chen_haisheng/left_1.png",
+              "native_bbox": [
+                395,
+                783,
+                211,
+                348
+              ],
+              "scaled_size": [
+                38,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/chen_haisheng/left_2.png",
+              "native_bbox": [
+                720,
+                783,
+                213,
+                349
+              ],
+              "scaled_size": [
+                38,
+                63
+              ]
+            }
+          ],
+          "right": [
+            {
+              "frame": "stand",
+              "file": "characters/chen_haisheng/right_0.png",
+              "native_bbox": [
+                94,
+                1163,
+                193,
+                355
+              ],
+              "scaled_size": [
+                35,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/chen_haisheng/right_1.png",
+              "native_bbox": [
+                402,
+                1163,
+                213,
+                353
+              ],
+              "scaled_size": [
+                38,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/chen_haisheng/right_2.png",
+              "native_bbox": [
+                721,
+                1163,
+                208,
+                358
+              ],
+              "scaled_size": [
+                37,
+                65
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "lin_xiaoman",
+        "name": "林小满",
+        "npc_id": "lin_xiaoman",
+        "source": "source/char_lin_xiaoman.png",
+        "source_size": [
+          1024,
+          1536
+        ],
+        "scale_to_game": 0.1823,
+        "frames": {
+          "down": [
+            {
+              "frame": "stand",
+              "file": "characters/lin_xiaoman/down_0.png",
+              "native_bbox": [
+                106,
+                12,
+                167,
+                356
+              ],
+              "scaled_size": [
+                30,
+                65
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/lin_xiaoman/down_1.png",
+              "native_bbox": [
+                417,
+                11,
+                183,
+                360
+              ],
+              "scaled_size": [
+                33,
+                66
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/lin_xiaoman/down_2.png",
+              "native_bbox": [
+                733,
+                11,
+                181,
+                360
+              ],
+              "scaled_size": [
+                33,
+                66
+              ]
+            }
+          ],
+          "up": [
+            {
+              "frame": "stand",
+              "file": "characters/lin_xiaoman/up_0.png",
+              "native_bbox": [
+                106,
+                397,
+                169,
+                351
+              ],
+              "scaled_size": [
+                31,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/lin_xiaoman/up_1.png",
+              "native_bbox": [
+                408,
+                398,
+                185,
+                357
+              ],
+              "scaled_size": [
+                34,
+                65
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/lin_xiaoman/up_2.png",
+              "native_bbox": [
+                751,
+                397,
+                176,
+                358
+              ],
+              "scaled_size": [
+                32,
+                65
+              ]
+            }
+          ],
+          "left": [
+            {
+              "frame": "stand",
+              "file": "characters/lin_xiaoman/left_0.png",
+              "native_bbox": [
+                114,
+                781,
+                158,
+                347
+              ],
+              "scaled_size": [
+                29,
+                63
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/lin_xiaoman/left_1.png",
+              "native_bbox": [
+                397,
+                781,
+                194,
+                345
+              ],
+              "scaled_size": [
+                35,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/lin_xiaoman/left_2.png",
+              "native_bbox": [
+                727,
+                782,
+                185,
+                346
+              ],
+              "scaled_size": [
+                34,
+                63
+              ]
+            }
+          ],
+          "right": [
+            {
+              "frame": "stand",
+              "file": "characters/lin_xiaoman/right_0.png",
+              "native_bbox": [
+                109,
+                1160,
+                153,
+                349
+              ],
+              "scaled_size": [
+                28,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/lin_xiaoman/right_1.png",
+              "native_bbox": [
+                416,
+                1160,
+                195,
+                351
+              ],
+              "scaled_size": [
+                36,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/lin_xiaoman/right_2.png",
+              "native_bbox": [
+                736,
+                1162,
+                198,
+                349
+              ],
+              "scaled_size": [
+                36,
+                64
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "amu",
+        "name": "阿木",
+        "npc_id": "amu",
+        "source": "source/char_amu.png",
+        "source_size": [
+          1024,
+          1536
+        ],
+        "scale_to_game": 0.1813,
+        "frames": {
+          "down": [
+            {
+              "frame": "stand",
+              "file": "characters/amu/down_0.png",
+              "native_bbox": [
+                96,
+                13,
+                187,
+                356
+              ],
+              "scaled_size": [
+                34,
+                65
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/amu/down_1.png",
+              "native_bbox": [
+                419,
+                13,
+                189,
+                359
+              ],
+              "scaled_size": [
+                34,
+                65
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/amu/down_2.png",
+              "native_bbox": [
+                733,
+                13,
+                190,
+                360
+              ],
+              "scaled_size": [
+                34,
+                65
+              ]
+            }
+          ],
+          "up": [
+            {
+              "frame": "stand",
+              "file": "characters/amu/up_0.png",
+              "native_bbox": [
+                95,
+                401,
+                192,
+                351
+              ],
+              "scaled_size": [
+                35,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/amu/up_1.png",
+              "native_bbox": [
+                408,
+                401,
+                195,
+                354
+              ],
+              "scaled_size": [
+                35,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/amu/up_2.png",
+              "native_bbox": [
+                728,
+                401,
+                199,
+                353
+              ],
+              "scaled_size": [
+                36,
+                64
+              ]
+            }
+          ],
+          "left": [
+            {
+              "frame": "stand",
+              "file": "characters/amu/left_0.png",
+              "native_bbox": [
+                103,
+                785,
+                158,
+                351
+              ],
+              "scaled_size": [
+                29,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/amu/left_1.png",
+              "native_bbox": [
+                398,
+                786,
+                208,
+                345
+              ],
+              "scaled_size": [
+                38,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/amu/left_2.png",
+              "native_bbox": [
+                721,
+                786,
+                202,
+                346
+              ],
+              "scaled_size": [
+                37,
+                63
+              ]
+            }
+          ],
+          "right": [
+            {
+              "frame": "stand",
+              "file": "characters/amu/right_0.png",
+              "native_bbox": [
+                114,
+                1169,
+                156,
+                353
+              ],
+              "scaled_size": [
+                28,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/amu/right_1.png",
+              "native_bbox": [
+                411,
+                1169,
+                206,
+                351
+              ],
+              "scaled_size": [
+                37,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/amu/right_2.png",
+              "native_bbox": [
+                732,
+                1169,
+                214,
+                352
+              ],
+              "scaled_size": [
+                39,
+                64
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "su_yao",
+        "name": "苏遥",
+        "npc_id": "su_yao",
+        "source": "source/char_su_yao.png",
+        "source_size": [
+          1024,
+          1536
+        ],
+        "scale_to_game": 0.1778,
+        "frames": {
+          "down": [
+            {
+              "frame": "stand",
+              "file": "characters/su_yao/down_0.png",
+              "native_bbox": [
+                111,
+                14,
+                162,
+                357
+              ],
+              "scaled_size": [
+                29,
+                63
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/su_yao/down_1.png",
+              "native_bbox": [
+                430,
+                14,
+                167,
+                362
+              ],
+              "scaled_size": [
+                30,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/su_yao/down_2.png",
+              "native_bbox": [
+                746,
+                14,
+                168,
+                361
+              ],
+              "scaled_size": [
+                30,
+                64
+              ]
+            }
+          ],
+          "up": [
+            {
+              "frame": "stand",
+              "file": "characters/su_yao/up_0.png",
+              "native_bbox": [
+                112,
+                397,
+                159,
+                359
+              ],
+              "scaled_size": [
+                28,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/su_yao/up_1.png",
+              "native_bbox": [
+                423,
+                397,
+                168,
+                361
+              ],
+              "scaled_size": [
+                30,
+                64
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/su_yao/up_2.png",
+              "native_bbox": [
+                750,
+                398,
+                166,
+                360
+              ],
+              "scaled_size": [
+                30,
+                64
+              ]
+            }
+          ],
+          "left": [
+            {
+              "frame": "stand",
+              "file": "characters/su_yao/left_0.png",
+              "native_bbox": [
+                119,
+                779,
+                144,
+                361
+              ],
+              "scaled_size": [
+                26,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/su_yao/left_1.png",
+              "native_bbox": [
+                403,
+                780,
+                192,
+                353
+              ],
+              "scaled_size": [
+                34,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/su_yao/left_2.png",
+              "native_bbox": [
+                728,
+                780,
+                190,
+                357
+              ],
+              "scaled_size": [
+                34,
+                63
+              ]
+            }
+          ],
+          "right": [
+            {
+              "frame": "stand",
+              "file": "characters/su_yao/right_0.png",
+              "native_bbox": [
+                116,
+                1162,
+                149,
+                361
+              ],
+              "scaled_size": [
+                26,
+                64
+              ]
+            },
+            {
+              "frame": "step_a",
+              "file": "characters/su_yao/right_1.png",
+              "native_bbox": [
+                427,
+                1162,
+                194,
+                357
+              ],
+              "scaled_size": [
+                34,
+                63
+              ]
+            },
+            {
+              "frame": "step_b",
+              "file": "characters/su_yao/right_2.png",
+              "native_bbox": [
+                750,
+                1163,
+                197,
+                359
+              ],
+              "scaled_size": [
+                35,
+                64
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
