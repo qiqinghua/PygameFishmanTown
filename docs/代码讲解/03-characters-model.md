@@ -226,7 +226,7 @@ class Identity:
 
 五个字段都没有默认值，所以构造时必须全给。这是合理的：一个没有名字或年龄的角色，在对话里没有意义。
 
-`age` 是整数，不做范围校验；`gender` 是自由字符串（数据里用"男/女"），不是枚举。这样写的好处是简单，坏处是未来做"称呼代词"时只能像 `llm.py:490` 那样判断 `== "女"`，其他值一律当"他"。
+`age` 是整数，不做范围校验；`gender` 是自由字符串（数据里用"男/女"），不是枚举。这样写的好处是简单，坏处是未来做"称呼代词"时只能像 `llm.py:744` 那样判断 `== "女"`，其他值一律当"他"。
 
 > **加一个必填字段会怎样？**
 > `data.py` 里四处 `Identity(...)` 全部要补参数，Web 端构造角色的地方也要补。**新增必填字段是破坏性变更。** 新增带默认值的字段则相对安全。
@@ -245,9 +245,9 @@ class SpeechStyle:
 
 三个字段分别控制"说多长、什么语气、有什么口头习惯"。
 
-`quirks` 不是随便的装饰。`llm.py:375-382` 会把这些字符串拼起来做正则匹配，命中"潮汐/鱼汛""榫卯/木料""光影/颜色"时，离线模板会插入对应的风味句。**所以 quirk 的措辞是有下游依赖的，不只是给人看。**
+`quirks` 不是随便的装饰。`llm.py:576-583` 会把这些字符串拼起来做正则匹配，命中"潮汐/鱼汛""榫卯/木料""光影/颜色"时，离线模板会插入对应的风味句。**所以 quirk 的措辞是有下游依赖的，不只是给人看。**
 
-`length` 会被 `offline_reply` 和 `greeting_line` 直接使用（`llm.py:426-445`、`llm.py:492-499`），决定短句/普通/长句三套模板；`tone` 目前只进入在线 prompt，离线模板不再有 `tone_open` 固定开场白，所以把 `tone` 写成 `"幽默"` 之类的值不会影响离线台词，也不会报错。`life_events[-1]` 则被离线模板用来补一句"最近总想起…"（`llm.py:406-410`）。
+`length` 会被 `offline_reply` 和 `greeting_line` 直接使用（`llm.py:662-683`、`llm.py:746-756`），决定短句/普通/长句三套模板；`tone` 目前只进入在线 prompt，离线模板不再有 `tone_open` 固定开场白，所以把 `tone` 写成 `"幽默"` 之类的值不会影响离线台词，也不会报错。`life_events[-1]` 则被离线模板用来补一句"最近总想起…"（`llm.py:622-626`）。
 
 > **把 `quirks` 写成 `quirks: list[str] = []` 会怎样？**
 > Python 3.11+ 直接 `ValueError`，模块导入失败。这就是为什么这里必须用 `field(default_factory=list)`。
@@ -324,8 +324,8 @@ class LifeEvent:
 所以代码从不按 `time` 排序，而是**依赖列表本身的顺序**：
 
 - `render_stable_card` 取 `c.life_events[-5:]`（`model.py:129`）；
-- `llm.py:304` 取 `life_events[-1]` 当"最近经历"；
-- `llm.py:407` 离线模板也取最后一条。
+- `llm.py:487` 取 `life_events[-1]` 当"最近经历"；
+- `llm.py:623` 离线模板也取最后一条。
 
 **列表顺序就是时间顺序**，这是一个没有写进类型系统的约定。`data.py` 目前严格按时间从早到晚排列，但没有任何检查。如果你 append 一条 `Y2-M1` 到末尾，"最近经历"就会变成一件更早的事。
 
@@ -408,7 +408,7 @@ class Character:
 | `game/world.py:61-62` | 遍历 `tilemap.npc_tiles`，用 id 取角色；取不到就 `KeyError` |
 | `game/art.py:292,298` | 用 id 查 `NPC_LOOKS`；查不到退回玩家配色 |
 | `data.py` 的 `target_id` / `participants` | 用 id 互相引用 |
-| `llm.py` | 用 `character.id` 参与离线台词的"变化因子"（`llm.py:421`） |
+| `llm.py` | 用 `character.id` 参与离线台词的"变化因子"（`llm.py:652`） |
 
 所以 **id 不是给人看的标签，而是外键**。改 id 等于改数据库主键：地图站位、美术配色、关系引用会同时失配。
 
@@ -463,7 +463,7 @@ def render_dynamic_state(c: Character) -> str:
 
 - 位置、心情、当前目标。
 
-`llm.py:289` 和 `llm.py:333-336` 把它们放进两条 system 消息：
+`llm.py:456` 和 `llm.py:527-530` 把它们放进两条 system 消息：
 
 ```python
 stable_card = render_stable_card(character)
@@ -553,7 +553,7 @@ messages = [
 | **读取字段** | `state.location / mood / current_goal` |
 | **副作用** | 无 |
 | **边界** | `current_goal` 为空 → "无"；`location` / `mood` 为空 → 输出空白，不报错 |
-| **边界** | 无末尾换行；调用方 `llm.py:308` 会把它放进列表再用 `"\n".join` 拼接 |
+| **边界** | 无末尾换行；调用方 `llm.py:491` 会把它放进列表再用 `"\n".join` 拼接 |
 
 ---
 
@@ -563,10 +563,10 @@ messages = [
 | --- | --- | --- |
 | 我被构造 | `data.py:15-24` | 四位居民用关键字参数逐字段构造 |
 | 我被使用 | `game/world.py:48,61` | `id -> Character` 字典；id 必须与 `tilemap.npc_tiles` 一致 |
-| 我被使用 | `llm.py:40-41,278,287` | 稳定卡 + 动态卡拼 prompt |
-| 我被读取 | `llm.py:304,388` | `life_events[-1]` 当作"最近经历" |
-| 我被读取 | `llm.py:376,385-392` | 离线模板读取 quirks / speech_style / mood / goal |
-| 我被使用 | `tests/test_dialogue.py:12,17` | `load_characters()[0]` 当作陈海生 |
+| 我被使用 | `llm.py:58-59,456,493,527-530` | 稳定卡 + 动态卡拼 prompt |
+| 我被读取 | `llm.py:487,622-626` | `life_events[-1]` 当作"最近经历" |
+| 我被读取 | `llm.py:577,620-629` | 离线模板读取 quirks / speech_style / mood / goal |
+| 我被使用 | `tests/test_dialogue.py:26,36-38` | `load_characters()[0]` 当作陈海生 |
 | 我不被使用 | `dialogue_engine.py` | 只保存对话事件，不序列化角色 |
 | 我不被使用 | `game/art.py` / `tilemap.py` | 只用字符串 id，不 import 本模块 |
 
@@ -663,7 +663,7 @@ def render_dynamic_state(c: Character) -> str:
 
 然后用 `build_messages` 生成两次 prompt，手动追加一条 `life_events`，观察第一条 system 消息是否保持不变。
 
-思考：`llm.py:310` 已经把"最近一条经历"放进动态部分了，这和稳定卡里的"最近五条"有重复。重构时应该决定"经历到底归哪边"，而不是两边都放。
+思考：`llm.py:494` 已经把"最近一条经历"放进动态部分了，这和稳定卡里的"最近五条"有重复。重构时应该决定"经历到底归哪边"，而不是两边都放。
 
 ---
 

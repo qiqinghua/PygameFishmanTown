@@ -1,6 +1,6 @@
 # `llm.py`：把角色设定变成一句台词
 
-> 文件位置：`llm.py` · 499 行 · 难度：★★★☆☆
+> 文件位置：`llm.py` · 756 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)（环境变量和路径的思路）、[`03-characters-model.md`](03-characters-model.md)（`Character` 的字段）。[`04-data.md`](04-data.md) 可以稍后再读，但至少要知道四位居民的数据都在那里。
 >
@@ -70,7 +70,7 @@ game/world.py  ──后台线程──►  dialogue_engine.DialogueEngine.say()
 game/ui.py     ◄── Reply.text ────────┘
 ```
 
-`llm.py` 的依赖非常干净：只 import 标准库（第 27–36 行）和 `characters.model`（第 38–42 行）。它**不 import `settings.py`**，这不是疏忽，下面 4.2 会讲原因。
+`llm.py` 的依赖非常干净：只 import 标准库（第 45–54 行）和 `characters.model`（第 56–60 行）。它**不 import `settings.py`**，这不是疏忽，下面 4.2 会讲原因。
 
 ---
 
@@ -86,11 +86,11 @@ game/ui.py     ◄── Reply.text ────────┘
 | `user` | 用户（这里是玩家） | "今天鱼多吗？"（玩家原话） |
 | `assistant` | 模型之前的回答 | 本作**不显式构造**，历史放在 system 的"[最近对话]"里 |
 
-`deepseek_chat()` 把整个数组原样塞进 `payload["messages"]`（第 139 行），服务端按顺序读。
+`deepseek_chat()` 把整个数组原样塞进 `payload["messages"]`（第 227 行），服务端按顺序读。
 
 ### 2.2 阻塞调用与后台线程
 
-`urllib.request.urlopen(...)` 是同步的：这行代码会一直停在那里，直到服务器返回、超时或报错。默认超时 20 秒（第 73 行）。
+`urllib.request.urlopen(...)` 是同步的：这行代码会一直停在那里，直到服务器返回、超时或报错。默认超时 20 秒（第 111 行）。
 
 如果它在 pygame 主循环里执行，这 20 秒窗口完全不响应，Windows 会给标题栏加上"未响应"。所以 `dialogue_engine` 把它放进后台线程。**`llm.py` 只负责"这个函数是阻塞的"，不负责"谁来开线程"。**
 
@@ -141,7 +141,7 @@ $env:DEEPSEEK_API_KEY = "sk-..."
 - `text` 是**单行**字符串；
 - `time` 是 UTC 的 ISO 字符串。
 
-JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 221–223 行的 `event_to_jsonl()` 负责把事件压成这种一行。
+JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最后一行，用记事本就能看。第 343–345 行的 `event_to_jsonl()` 负责把事件压成这种一行。
 
 ---
 
@@ -149,35 +149,35 @@ JSONL 是"一行一个 JSON"的文本格式：只能追加，断电最多坏最�
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–23 | 模块 docstring | 四件事、为什么和 pygame 分开、成本控制 |
-| 25–36 | 标准库 import | json / os / re / time / Counter / dataclass / datetime / typing / urllib |
-| 38–42 | 项目内 import | 只依赖 `characters.model` 的三个名字 |
-| 44–50 | 默认常量 | 模型、base_url、历史上限、温度、max_tokens、默认冷却 0 秒 |
-| 52–53 | 类型别名 | `Event`、`ChatFn` |
-| 56–57 | `DeepSeekError` | 所有 API 失败的统一出口 |
-| 60–113 | `DeepSeekConfig` | frozen 配置 + `from_env()` |
-| 116–121 | `_chat_completions_url()` | 补全 `/chat/completions` |
-| 124–176 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
-| 179–188 | `clean_text()` | 压成单行、去首尾引号 |
-| 191–196 | `clip()` | 按字符数截断 |
-| 199–218 | `make_event()` | 造严格三字段事件 |
-| 221–223 | `event_to_jsonl()` | 一条一行 |
-| 226–228 | 分隔注释 | Prompt 拼装区 |
-| 231–244 | `summarize_events()` | 本地摘要，不花钱 |
-| 247–259 | `compact_context()` | 老的做摘要、近的留原文 |
-| 262–268 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
-| 271–357 | `build_messages()` | 稳定前缀 + 动态状态 + user |
-| 360–362 | 分隔注释 | 本地模板区 |
-| 364–372 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
-| 375–382 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
-| 385–474 | `offline_reply()` | 离线时拼一句角色台词，最多 100 字 |
-| 477–499 | `greeting_line()` | 走近时的免费招呼 |
+| 1–41 | 模块 docstring | 四件事、为什么和 pygame 分开、成本控制 |
+| 43–54 | 标准库 import | json / os / re / time / Counter / dataclass / datetime / typing / urllib |
+| 56–60 | 项目内 import | 只依赖 `characters.model` 的三个名字 |
+| 63–77 | 默认常量 | 模型、base_url、历史上限、温度、max_tokens、默认冷却 0 秒 |
+| 82–83 | 类型别名 | `Event`、`ChatFn` |
+| 86–87 | `DeepSeekError` | 所有 API 失败的统一出口 |
+| 90–178 | `DeepSeekConfig` | frozen 配置 + `from_env()` |
+| 181–193 | `_chat_completions_url()` | 补全 `/chat/completions` |
+| 196–274 | `deepseek_chat()` | 真正发 HTTP、解析、清洗 |
+| 277–292 | `clean_text()` | 压成单行、去首尾引号 |
+| 295–308 | `clip()` | 按字符数截断 |
+| 311–340 | `make_event()` | 造严格三字段事件 |
+| 343–345 | `event_to_jsonl()` | 一条一行 |
+| 348–350 | 分隔注释 | Prompt 拼装区 |
+| 353–379 | `summarize_events()` | 本地摘要，不花钱 |
+| 382–404 | `compact_context()` | 老的做摘要、近的留原文 |
+| 407–418 | `_format_recent_events()` | 把事件排成"谁：说了什么" |
+| 421–558 | `build_messages()` | 稳定前缀 + 动态状态 + user |
+| 561–563 | 分隔注释 | 本地模板区 |
+| 565–573 | `_QUIRK_FLAVORS` | 怪癖关键词 → 风格句 |
+| 576–583 | `_quirk_flavor()` | 在怪癖里做一次轻量正则匹配 |
+| 586–721 | `offline_reply()` | 离线时拼一句角色台词，最多 100 字 |
+| 724–756 | `greeting_line()` | 走近时的免费招呼 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–23 行：把"成本"写在文件最上面
+### 4.1 第 1–41 行：把"成本"写在文件最上面
 
 docstring 里有两段很值得学。
 
@@ -195,7 +195,16 @@ docstring 里有两段很值得学。
 
 这几行是整本书里"如何在设计阶段就把钱看住"的样本。注意冷却那一条明确写了"在 dialogue_engine.py 里判断"——`llm.py` 不越权做闸门；而且默认是 **0 秒不限流**，避免玩家聊到第二句就被切回模板。
 
-### 4.2 第 25–42 行：没有 pygame 的 import 列表
+docstring 末尾还有一段"阅读路线（教学注解）"（第 24–40 行），把本文件的主路径串成：
+
+```text
+DeepSeekConfig.from_env() → build_messages() → deepseek_chat() → clean_text()
+                                              ↘ 失败/离线/冷却 → offline_reply()
+```
+
+它同时界定了职责：本文件只提供"在线怎么问"和"离线怎么答"，"这一轮到底走在线还是离线"由 `dialogue_engine.py` 决定。这样即使第一次读源码，也能先抓住主路径，再按函数逐个展开。
+
+### 4.2 第 43–60 行：没有 pygame 的 import 列表
 
 ```python
 import json
@@ -223,11 +232,11 @@ from characters.model import (
 3. **读起来不串台**：你在这里只需要想字符串和 HTTP，不用同时想 Rect 和 Surface。
 
 > **为什么它不 import `settings.py`？**
-> 从代码看，最可能的原因是：`settings.py` 第 21 行有 `import pygame`。`llm.py` 只需要"历史上限 20"这类默认值，如果为了这个去 import settings，就会把 pygame 一并拖进来，失去"纯逻辑层"的意义。所以第 46 行自己写了一份 `DEFAULT_HISTORY_LIMIT = 20`。这是**用一点点重复换依赖干净**，不是忘记复用。
+> 从代码看，最可能的原因是：`settings.py` 第 21 行有 `import pygame`。`llm.py` 只需要"历史上限 20"这类默认值，如果为了这个去 import settings，就会把 pygame 一并拖进来，失去"纯逻辑层"的意义。所以第 65 行自己写了一份 `DEFAULT_HISTORY_LIMIT = 20`。这是**用一点点重复换依赖干净**，不是忘记复用。
 
-`from __future__ import annotations`（第 25 行）让函数注解延迟求值。但要注意：它**管不到下面第 53 行的类型别名赋值**，那是运行时真正执行的语句。
+`from __future__ import annotations`（第 43 行）让函数注解延迟求值。但要注意：它**管不到下面第 83 行的类型别名赋值**，那是运行时真正执行的语句。
 
-### 4.3 第 44–57 行：常量、类型别名、异常
+### 4.3 第 63–87 行：常量、类型别名、异常
 
 ```python
 DEFAULT_MODEL = "deepseek-flash"
@@ -246,7 +255,7 @@ ChatFn = Callable[[list[dict[str, str]], "DeepSeekConfig"], str]
 
 `ChatFn` 描述"聊天函数"的形状：收 `(messages, config)`，返回 `str`。它存在的意义是**依赖注入**：测试里可以传一个假的聊天函数，不联网也能验证闸门和降级。
 
-注意 `"DeepSeekConfig"` 外面的引号。`ChatFn = ...` 是普通赋值，Python 会立刻求值右边；此时 `DeepSeekConfig` 类还没定义（第 61 行才定义），不加引号就是 `NameError`。加引号后 `typing` 会把它存成前向引用，稍后再解析。
+注意 `"DeepSeekConfig"` 外面的引号。`ChatFn = ...` 是普通赋值，Python 会立刻求值右边；此时 `DeepSeekConfig` 类还没定义（第 91 行才定义），不加引号就是 `NameError`。加引号后 `typing` 会把它存成前向引用，稍后再解析。
 
 ```python
 class DeepSeekError(RuntimeError):
@@ -261,9 +270,9 @@ class DeepSeekError(RuntimeError):
 
 它继承 `RuntimeError`，所以任何"宽泛地 catch Exception"的代码仍然能兜住它。
 
-### 4.4 第 60–113 行：配置与 `from_env()`
+### 4.4 第 90–178 行：配置与 `from_env()`
 
-字段一共七个（第 68–76 行）：
+字段一共七个（第 106–114 行）：
 
 | 字段 | 默认 | 用途 |
 | --- | --- | --- |
@@ -321,7 +330,7 @@ except ValueError:
 
 `from_env()` 只设置了 api_key / base_url / model / 冷却 / 超时，**没有**从环境变量读 temperature 和 max_tokens。想改这两个，目前只能改代码或自己构造 `DeepSeekConfig`。
 
-### 4.5 第 116–121 行：URL 到底补不补
+### 4.5 第 181–193 行：URL 到底补不补
 
 ```python
 def _chat_completions_url(base_url: str) -> str:
@@ -343,7 +352,7 @@ def _chat_completions_url(base_url: str) -> str:
 
 这个函数让"复制粘贴官方 base_url"和"复制粘贴完整 endpoint"都不会出错。局限是它只认这一种后缀；如果网关的路径是 `/v1/chat/completions?api-version=...`，就会拼错。遇到这种情况，把完整 URL 写进 `DEEPSEEK_BASE_URL` 也救不了，需要改代码。
 
-### 4.6 第 124–176 行：`deepseek_chat()`，一次真正的 HTTP
+### 4.6 第 196–274 行：`deepseek_chat()`，一次真正的 HTTP
 
 这是全文件唯一会花钱的函数。
 
@@ -458,7 +467,7 @@ return text
 
 > **再次强调：这个函数是阻塞的。** `urlopen` 这一行可能停 20 秒。主线程调用 = 窗口卡死 20 秒。`dialogue_engine.py` 的 docstring 和 `game/world.py` 的 `threading.Thread` 就是为这件事存在的。
 
-### 4.7 第 179–196 行：单行化与截断
+### 4.7 第 277–308 行：单行化与截断
 
 ```python
 def clean_text(value: object) -> str:
@@ -475,7 +484,7 @@ def clean_text(value: object) -> str:
 - `.strip()` 去前后空白。
 - `.strip('"“”「」')` 会从两端反复剥掉这些引号字符，所以 `「“你好”」` 会变成 `你好`。它**不**处理英文单引号 `'`、书名号 `『』`，也不动句子中间的引号。
 
-为什么必须压成一行？对话框虽然会按像素自动换行（`game/ui.py:90` 的 `wrap_text`），但它把 `\n` 当**强制分段**：模型如果返回"嗯。\n\n海风不错。"，你会得到一行半截 + 一个空行，排版很参差。另外事件要写进 JSONL，一条事件必须占一行。入口处统一压平，后面所有环节都省心。
+为什么必须压成一行？对话框虽然会按像素自动换行（`game/ui.py:158` 的 `wrap_text`），但它把 `\n` 当**强制分段**：模型如果返回"嗯。\n\n海风不错。"，你会得到一行半截 + 一个空行，排版很参差。另外事件要写进 JSONL，一条事件必须占一行。入口处统一压平，后面所有环节都省心。
 
 ```python
 def clip(text: str, limit: int) -> str:
@@ -489,7 +498,7 @@ def clip(text: str, limit: int) -> str:
 
 边界：`limit=1` 时会得到 `text[:1] + "…"`，也就是 2 个字符，超过了 1。这个函数在项目里只被 `24/80/150` 这样的值调用，碰不到这个边界；如果你要复用，记得 `limit >= 2`。
 
-### 4.8 第 199–223 行：事件是这一层的产品
+### 4.8 第 311–345 行：事件是这一层的产品
 
 ```python
 def make_event(
@@ -524,9 +533,9 @@ def event_to_jsonl(event: Event) -> str:
 
 - `ensure_ascii=False`：日志里直接是"今天鱼多吗？"，不是 `\u4eca\u5929...`，用记事本能读。
 - `separators=(",", ":")`：去掉 `json.dumps` 默认的 `", "` 和 `": "` 空格。一行一条，体积小，肉眼仍然能读。
-- 结果不带换行；换行由调用方 `handle.write(... + "\n")` 补（`dialogue_engine.py:266`）。这样函数本身只负责"一条"，不负责"追加"。
+- 结果不带换行；换行由调用方 `handle.write(... + "\n")` 补（`dialogue_engine.py:305`）。这样函数本身只负责"一条"，不负责"追加"。
 
-### 4.9 第 231–268 行：不花钱的摘要
+### 4.9 第 353–418 行：不花钱的摘要
 
 历史长了会烧 token，但"把老对话全带上"通常没必要。`summarize_events` 用纯本地计算做压缩：
 
@@ -583,7 +592,7 @@ return "\n".join(
 
 单条截 80 字。这里的 `\n` 是**prompt 内部的换行**，完全没问题——我们要求的是"模型输出"单行，不是"发给模型的文本"单行。这两个概念经常被混淆。
 
-### 4.10 第 271–357 行：`build_messages()`，缓存友好的拼装
+### 4.10 第 421–558 行：`build_messages()`，缓存友好的拼装
 
 这是全文件的核心。结构如下：
 
@@ -703,7 +712,7 @@ summary, recent = compact_context(history, history_limit)
 
 即使这样，仍然需要 `clean_text` 兜底——**prompt 是请求，不是保证。**
 
-### 4.11 第 364–474 行：没有网络时，台词从哪来
+### 4.11 第 565–721 行：没有网络时，台词从哪来
 
 本地模板不是随机句库。它读取角色数据，按规则拼装：`speech_style.length`、`speech_style.quirks`（经 `_quirk_flavor` 变成口头禅）、`state.mood`、`state.current_goal`、最近一条 `life_event`、上一位说话人，以及玩家刚说的话。
 
@@ -812,7 +821,7 @@ return clip(variants[index], 100)
 
 上限从 150 改成 100。原因不是 token，而是界面：大立绘会把正文区挤窄，在陈海生/林小满旁边只剩约 4 行高度；100 字正好向 API 的输出要求看齐，也不会被对话框的自动省略截断。`game/ui.py` 的 `limit_text_lines()` 还会再兜一层底：回声最多 2 行，正文按剩余高度截断并加省略号。
 
-### 4.12 第 477–499 行：`greeting_line()`，永远免费
+### 4.12 第 724–756 行：`greeting_line()`，永远免费
 
 ```python
 def greeting_line(character: Character) -> str:
@@ -838,7 +847,7 @@ def greeting_line(character: Character) -> str:
 - 玩家还没开口，没必要先花一次 token；
 - 真正的调用留给玩家开口之后：1/2/3 固定选项，或自由输入框按 Enter 提交的文字（两者都进入 `World._start_reply(player_text)`）。
 
-`game/ui.py:231` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和第 183 行的注释"玩家刚走过来，应该马上能选话题"对上了。
+`game/ui.py:353` 的 `DialogueBox.open()` 会把招呼语直接显示完，不走打字机——和 `game/ui.py:357` 的注释"玩家刚走过来，应该马上能选话题"对上了。
 
 注意 `terse` 分支连名字都不提，只用"她/他"，这是刻意的：陈海生这种寡言的人，不会先自报家门。性别不是"女"就一律用"他"，包括数据里可能出现的空字符串。
 
@@ -1061,7 +1070,7 @@ Invoke-RestMethod -Uri https://api.deepseek.com/chat/completions -Method Post -H
 
 目标：让某个角色在离线时多说一句有辨识度的话。
 
-在 `_QUIRK_FLAVORS`（第 366 行）里加一条：
+在 `_QUIRK_FLAVORS`（第 567 行）里加一条：
 
 ```python
 _QUIRK_FLAVORS = (

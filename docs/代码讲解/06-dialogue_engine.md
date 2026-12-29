@@ -1,6 +1,6 @@
 # `dialogue_engine.py`：成本闸门、冷却和一次对话的完整流程
 
-> 文件位置：`dialogue_engine.py` · 327 行 · 难度：★★★☆☆
+> 文件位置：`dialogue_engine.py` · 366 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`05-llm.md`](05-llm.md)（`build_messages` / `deepseek_chat` / `offline_reply` 的职责）、[`03-characters-model.md`](03-characters-model.md)（`character.id`、`identity.name`）。线程部分如果陌生，先看一眼 [`../学习笔记.md`](../学习笔记.md) 里"线程"那一节。
 >
@@ -136,31 +136,31 @@ allowed, reason = self._api_allowed(character)
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–27 | 模块 docstring | 流程图、为什么单独一个引擎、线程模型 |
-| 29–37 | 标准库 import | json / os / threading / time / dataclass / Path / typing |
-| 39–51 | `llm` import | 引擎用到的 9 个名字 |
-| 52–56 | `settings` import | 日志路径、状态路径、历史上限 |
-| 58–59 | 常量 | 玩家显示名 `"你"`、内存上限 200 |
-| 62–68 | `Reply` | 三个审计字段 |
-| 71–72 | `_truthy()` | 环境变量布尔解析 |
-| 75–127 | `DialogueEngine.__init__` | 依赖、路径、加载历史与冷却 |
-| 133–136 | `api_enabled` | 有没有 key 且没被强制离线 |
-| 138–144 | `status_text` | 给 HUD 的一行状态 |
-| 146–148 | `recent()` | 返回事件副本 |
-| 150–152 | `greeting()` | 委托给本地招呼 |
-| 158–224 | `say()` | 一轮对话的完整事务 |
-| 230–242 | `_api_allowed()` | 四种原因 |
-| 244–250 | `cooldown_remaining()` | 给 UI 的剩余秒数 |
-| 256–269 | `_append_event()` | 内存裁剪 + 追加 JSONL |
-| 271–304 | `_load_events()` | 启动时读最近 60 行 |
-| 306–318 | `_load_api_state()` | 重启后仍记得上次调用时间（间隔 > 0 时冷却生效） |
-| 320–327 | `_save_api_state()` | 写回冷却时间 |
+| 1–38 | 模块 docstring | 流程图、为什么单独一个引擎、线程模型 |
+| 40–48 | 标准库 import | json / os / threading / time / dataclass / Path / typing |
+| 50–62 | `llm` import | 引擎用到的 9 个名字 |
+| 63–67 | `settings` import | 日志路径、状态路径、历史上限 |
+| 69–70 | 常量 | 玩家显示名 `"你"`、内存上限 200 |
+| 73–79 | `Reply` | 三个审计字段 |
+| 82–83 | `_truthy()` | 环境变量布尔解析 |
+| 86–142 | `DialogueEngine.__init__` | 依赖、路径、加载历史与冷却 |
+| 148–151 | `api_enabled` | 有没有 key 且没被强制离线 |
+| 153–159 | `status_text` | 给 HUD 的一行状态 |
+| 161–163 | `recent()` | 返回事件副本 |
+| 165–167 | `greeting()` | 委托给本地招呼 |
+| 173–239 | `say()` | 一轮对话的完整事务 |
+| 245–276 | `_api_allowed()` | 四种原因 |
+| 278–289 | `cooldown_remaining()` | 给 UI 的剩余秒数 |
+| 295–308 | `_append_event()` | 内存裁剪 + 追加 JSONL |
+| 310–343 | `_load_events()` | 启动时读最近 60 行 |
+| 345–357 | `_load_api_state()` | 重启后仍记得上次调用时间（间隔 > 0 时冷却生效） |
+| 359–366 | `_save_api_state()` | 写回冷却时间 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1–27 行：docstring 里的两张图
+### 4.1 第 1–38 行：docstring 里的调用链、线程模型与"锁 ≠ 冷却"
 
 开头先画了调用链（第 5–14 行），再解释"为什么要单独一个引擎"（第 16–19 行）：
 
@@ -181,7 +181,15 @@ World 会开一个后台线程调用 `say()`，主循环继续画"对方正在�
 
 这段不是装饰。它提前回答了读者最容易犯的两个错：在主线程调用、以为连点会发两次请求。
 
-### 4.2 第 58–72 行：常量、`Reply` 和一个小工具
+docstring 末尾还补了一段"教学注解：锁 ≠ 冷却"（第 28–37 行），把两件容易混的事拆开：
+
+- `self._lock` 只保证**串行**：两个线程同时调用 `say()` 时，后一个会等前一个释放锁，不会同时发两个 HTTP 请求；
+- 后一个线程拿到锁后**要不要真的再发一次**，由 `_api_allowed()` 决定。默认 `min_interval_seconds = 0` 时它仍会真实调用；显式设成 600 才会命中 `min-interval` 走本地模板；
+- UI 层的 `_pending` 是另一道防抖：正在等回复时直接忽略新的按键。
+
+所以默认配置下的防连点主要靠 UI 的 `_pending`；想靠引擎省钱，必须显式设置冷却。
+
+### 4.2 第 69–83 行：常量、`Reply` 和一个小工具
 
 ```python
 PLAYER_SPEAKER = "你"
@@ -225,7 +233,7 @@ def _truthy(value: str | None) -> bool:
 | `"0"` / `"false"` / `""` / `None` | `False` |
 | `"off"` / `"no"` | 也是 `False`（不在集合里） |
 
-### 4.3 第 78–127 行：构造函数，先校验再加载
+### 4.3 第 89–142 行：构造函数，先校验再加载
 
 签名里的 `*` 表示后面全是**仅关键字参数**。调用时写 `DialogueEngine(chars, log_path=...)`，不能按位置传，减少"参数顺序写错"的事故。
 
@@ -287,7 +295,7 @@ self.min_interval_seconds = max(
 - `history_limit` 至少 1，防止 0 导致 prompt 里没有任何历史；
 - 冷却的优先级：显式参数 > 配置（配置又来自环境变量 `DEEPSEEK_MIN_INTERVAL_SECONDS`）> `llm.DEFAULT_MIN_INTERVAL_SECONDS`（默认 0，即不限制）。
 
-> **一个真实的不一致**：`settings.py:165` 定义了 `MIN_API_INTERVAL_SECONDS = 0`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:50` 的 `DEFAULT_MIN_INTERVAL_SECONDS = 0` 和 `llm.py:76` 的 `min_interval_seconds: int = DEFAULT_MIN_INTERVAL_SECONDS`。两处默认值现在都是 0，所以看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.15 节重构建议的第一条。
+> **一个真实的不一致**：`settings.py:176` 定义了 `MIN_API_INTERVAL_SECONDS = 0`，但全项目没有任何地方 import 它。真正生效的是 `llm.py:77` 的 `DEFAULT_MIN_INTERVAL_SECONDS = 0` 和 `llm.py:114` 的 `min_interval_seconds: int = DEFAULT_MIN_INTERVAL_SECONDS`。两处默认值现在都是 0，所以看不出问题；哪天有人只改 `settings.py`，会发现"改了没用"。这是 4.15 节重构建议的第一条。
 
 **加载历史与冷却。**
 
@@ -308,7 +316,7 @@ self.state_path.parent.mkdir(parents=True, exist_ok=True)
 3. `_lock` 必须在任何线程启动前创建；
 4. `last_reason = "idle"` 是 HUD 的初始文案，UI 会把它翻译成"还没有对话"。
 
-### 4.4 第 133–152 行：给 UI 的只读接口
+### 4.4 第 148–167 行：给 UI 的只读接口
 
 ```python
 @property
@@ -346,9 +354,9 @@ def greeting(self, character: Character) -> str:
     return greeting_line(character)
 ```
 
-纯委托。它**不写日志**，`tests/test_dialogue.py:133-137` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
+纯委托。它**不写日志**，`tests/test_dialogue.py:194-200` 专门断言了这一点：打开对话框不应该产生对话记录，也不应该花 token。
 
-### 4.5 第 158–224 行：`say()`，一轮对话的五步
+### 4.5 第 173–239 行：`say()`，一轮对话的五步
 
 先把整段压缩成伪代码：
 
@@ -432,7 +440,7 @@ try:
 
 注意默认 `min_interval_seconds = 0` 时，时间戳仍然会记录和落盘，但冷却判断永远不会拦截——这是为了不让玩家聊到第二句就突然退回模板。想做成本兜底时，显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`，此时失败也会占用这 10 分钟的额度。代价是一次纯粹的网络抖动会浪费这个角色的真实调用额度，这是**用一点点可用性换成本确定性**。
 
-`build_messages` 的调用仍在记录时间之后（`dialogue_engine.py:191-199`）；若哪天要重构，可以把纯本地的 prompt 拼装挪到记时间之前，避免拼装异常浪费冷却额度（见 4.15 节）。
+`build_messages` 的调用仍在记录时间之后（`dialogue_engine.py:206-214`）；若哪天要重构，可以把纯本地的 prompt 拼装挪到记时间之前，避免拼装异常浪费冷却额度（见 4.15 节）。
 
 **第 5.5 步：异常统一降级。**
 
@@ -477,7 +485,7 @@ return Reply(reply_text, via_api, reason)
 
 所以默认配置下防连点主要靠 UI 的 `_pending`；若想多一道成本保险，就显式设置 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`。不要把"锁"和"冷却"当成同一个东西。
 
-### 4.6 第 230–250 行：四种 reason
+### 4.6 第 245–289 行：四种 reason
 
 ```python
 def _api_allowed(self, character: Character) -> tuple[bool, str]:
@@ -493,7 +501,7 @@ def _api_allowed(self, character: Character) -> tuple[bool, str]:
     return True, "api"
 ```
 
-| reason | 触发条件 | UI 文案（`game/ui.py:552`） |
+| reason | 触发条件 | UI 文案（`game/ui.py:726`） |
 | --- | --- | --- |
 | `offline-forced` | `FISHERMAN_OFFLINE` / `DEEPSEEK_OFFLINE` / 显式参数 | 已强制离线，本次用本地模板 |
 | `no-api-key` | 没有 key | 没有 API Key，本次用本地模板 |
@@ -521,7 +529,7 @@ def cooldown_remaining(self, character_id: str) -> int:
 
 这个方法是给 UI 预留的，目前 `game/ui.py` 还没有调用它（HUD 只显示 `status_text` 和 `last_reason`）。如果你想做"冷却倒计时"，接口已经在了。
 
-### 4.7 第 256–269 行：写事件，失败也不崩
+### 4.7 第 295–308 行：写事件，失败也不崩
 
 ```python
 def _append_event(self, event: Event) -> None:
@@ -546,7 +554,7 @@ def _append_event(self, event: Event) -> None:
 
 `self.log_path.parent.mkdir(...)` 已经在构造函数里做过，所以这里不用再建目录。
 
-### 4.8 第 271–304 行：读日志，坏数据的第一道防线
+### 4.8 第 310–343 行：读日志，坏数据的第一道防线
 
 ```python
 lines = self.log_path.read_text(encoding="utf-8").splitlines()
@@ -603,7 +611,7 @@ prompt 最多只需要最近 20 条（`history_limit`），留 60 行是给"UI �
 
 还有一个入口问题：`read_text(encoding="utf-8")` 如果遇到非 UTF-8 字节，会抛 `UnicodeDecodeError`（`ValueError` 的子类），而这里只捕了 `OSError`，所以二进制垃圾同样会让启动失败。
 
-### 4.9 第 306–327 行：把冷却写进磁盘
+### 4.9 第 345–366 行：把冷却写进磁盘
 
 ```python
 def _load_api_state(self) -> dict[str, float]:
@@ -723,7 +731,7 @@ reply = self.engine.say(character, "你好")
 ### 4.12 如果你来重构，我会先动这三处
 
 1. **让冷却默认值只有一个来源。** 现在 `settings.MIN_API_INTERVAL_SECONDS` 是死常量，真正生效的是 `llm.DEFAULT_MIN_INTERVAL_SECONDS` / `DeepSeekConfig` 的默认值（都是 0）。可以把"默认值"抽到一个不依赖 pygame 的小模块，`settings.py` 和 `llm.py` 都从那里取；`DialogueEngine` 也不再需要"参数 > config > 硬编码"三层回退。
-2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 194–199 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费冷却额度（显式设置冷却时）。
+2. **把 `build_messages` 挪进 `try`，或者挪到记时间之前。** 现在第 209–214 行在 `try` 外面：如果角色数据异常导致拼 prompt 抛错，时间戳已经记了、玩家事件已经写了，但 NPC 回复事件没写，异常还会直接冒到 `World`。`build_messages` 是纯本地计算，不花钱，应该先拼好再记时间；这样"拼装失败"不会浪费冷却额度（显式设置冷却时）。
 3. **给持久化加一层校验和原子写。** `_load_events` 和 `_load_api_state` 都假设 JSON 根是对象；一行 `[1,2,3]` 就能让游戏启动失败。可以在 `json.loads` 后加 `if not isinstance(event, dict): continue`，状态文件加 `if not isinstance(raw, dict): return {}`；保存时用临时文件 + `os.replace`。再进一步，可以给文件加 `version` 字段，未来改格式时能识别旧数据。
 
 ---
@@ -805,9 +813,9 @@ reply = self.engine.say(character, "你好")
 | 创建我 | `game/world.py:49` | `DialogueEngine(self.characters.values())`，全默认 |
 | 调用我 | `game/world.py:168` | 在 `worker()` 后台线程里 `say()` |
 | 读我的结果 | `game/world.py:210-237` | 从 queue 取 `Reply`，转给对话框 |
-| 读我的状态 | `game/ui.py:694-706` | `api_enabled` / `status_text` / `last_reason` |
+| 读我的状态 | `game/ui.py:868-880` | `api_enabled` / `status_text` / `last_reason` |
 | 读我的历史 | `game/world.py:293` | `engine.recent(40)` 给历史记录层 |
-| 读我的原因 | `game/ui.py:841-851` | 把 reason 翻译成中文 |
+| 读我的原因 | `game/ui.py:1015-1025` | 把 reason 翻译成中文 |
 | 测试我 | `tests/test_dialogue.py` | 临时路径 + 假 chat_fn + 固定 clock |
 
 **接口契约（改之前先看这张表）：**
@@ -830,8 +838,8 @@ reply = self.engine.say(character, "你好")
 
 三个地方，从近到远：
 
-1. **对话框底部小字**（`game/ui.py:551-568`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
-2. **右上角 HUD**（`game/ui.py:687-706`）：`status_text` + `最近：...`。
+1. **对话框底部小字**（`game/ui.py:725-742`）：`api` / `min-interval` / `no-api-key` / `offline-forced` / 失败兜底。
+2. **右上角 HUD**（`game/ui.py:861-880`）：`status_text` + `最近：...`。
 3. **控制台**：启动时打印后端；API 失败时打印 `[warn] DeepSeek 失败，改用本地模板：...`。
 
 ### 看日志尾部

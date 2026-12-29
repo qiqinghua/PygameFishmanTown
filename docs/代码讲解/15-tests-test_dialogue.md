@@ -1,6 +1,6 @@
 # `tests/test_dialogue.py`：给对话引擎装一根"不花冤枉钱"的保险丝
 
-> 文件位置：`tests/test_dialogue.py` · 141 行 · 难度：★★☆☆☆
+> 文件位置：`tests/test_dialogue.py` · 204 行 · 难度：★★☆☆☆
 >
 > 前置阅读：[`05-llm.md`](05-llm.md)（`build_messages`、`DeepSeekConfig`、`offline_reply`）和 [`06-dialogue_engine.md`](06-dialogue_engine.md)（`say`、成本闸门、日志）。至少要知道 `Reply` 有 `text / via_api / reason` 三个字段。
 >
@@ -149,39 +149,61 @@ DeepSeek / OpenAI 这类服务会缓存**相同的前缀**。只要第一条 sys
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1 | 模块 docstring | 三个关键词：离线降级、成本闸门、日志格式 |
-| 3–14 | 导入 | 标准库（含 `os`、`mock`）+ `load_characters` / `DialogueEngine` / `DeepSeekConfig` / `build_messages` / `greeting_line` / `offline_reply` |
-| 17–26 | `setUp` / `tearDown` | 加载角色、取陈海生、建/删临时目录 |
-| 28–34 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
-| 36–52 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
-| 54–78 | 冷却用例 | 显式 600 秒冷却：第一次真调、第二次被拦、请求只发一次 |
-| 80–91 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
-| 93–98 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
-| 100–105 | 默认无冷却用例 | 不设 `DEEPSEEK_MIN_INTERVAL_SECONDS` 时 `from_env()` 得到 0 |
-| 107–116 | 玩家发言去重用例 | 末尾"你"事件不再出现在 system 历史里；最后一条 `user` 是玩家原话；提示含"现实世界" |
-| 118–131 | 离线台词用例 | 四角色的 `greeting_line` 不含"情绪是"；三档历史下 `offline_reply` ≤ 100 字且不含"我现在的感觉就是" |
-| 133–137 | 招呼用例 | `greeting` 不写日志 |
-| 140–141 | `unittest.main()` | 允许直接运行 |
+| 1–15 | 模块 docstring | 三个关键词：离线降级、成本闸门、日志格式；教学注解说明不直接 import pygame 的原因与测试隔离三件套 |
+| 17–28 | 导入 | 标准库（含 `os`、`mock`）+ `load_characters` / `DialogueEngine` / `DeepSeekConfig` / `build_messages` / `greeting_line` / `offline_reply` |
+| 31–45 | `setUp` / `tearDown` | 加载角色、取陈海生、建/删临时目录 |
+| 47–59 | `_engine` | 统一注入临时日志/状态路径，其余参数透传 |
+| 61–78 | 离线用例 | 不调 API、写两条事件、字段严格三键 |
+| 80–113 | 冷却用例 | 显式 600 秒冷却：第一次真调、第二次被拦、请求只发一次 |
+| 115–128 | 失败降级用例 | API 抛异常 → 本地模板 + `api-error:` 原因 |
+| 130–137 | 前缀稳定用例 | 两条 system 消息的第一条逐字一致 |
+| 139–148 | 默认无冷却用例 | 不设 `DEEPSEEK_MIN_INTERVAL_SECONDS` 时 `from_env()` 得到 0 |
+| 150–168 | 玩家发言去重用例 | 末尾"你"事件不再出现在 system 历史里；最后一条 `user` 是玩家原话；提示含"现实世界" |
+| 170–192 | 离线台词用例 | 四角色的 `greeting_line` 不含"情绪是"；三档历史下 `offline_reply` ≤ 100 字且不含"我现在的感觉就是" |
+| 194–200 | 招呼用例 | `greeting` 不写日志 |
+| 203–204 | `unittest.main()` | 允许直接运行 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 1 行：测试文件也有"一句话定位"
+### 4.1 第 1–15 行：测试文件也有"一句话定位"与测试隔离说明
 
 ```python
-"""对话引擎测试：离线降级、成本闸门、日志格式。"""
+"""对话引擎测试：离线降级、成本闸门、日志格式。
+
+教学注解：这个测试文件为什么没有直接 import pygame？
+------------------------------------------------
+对话逻辑（DialogueEngine + llm.py）本身不碰窗口，测试只关心角色数据、
+JSON 和临时目录，所以不需要创建窗口或 dummy 显示就能跑。注意
+`dialogue_engine` 会经由 `settings` 间接导入 pygame，因此环境里仍要装
+pygame；真要验证纯逻辑层，可单独 import `llm`，它不依赖 pygame。
+
+测试隔离的三件套
+----------------
+1. `TemporaryDirectory`：日志和冷却状态写到临时目录，不碰真实 logs/ 与 .cache/；
+2. `force_offline` / `fake_chat`：不读环境变量、不联网、不花钱；
+3. `clock`：固定或可控时钟，不用真的等 600 秒。
+"""
 ```
 
-三个词对应三组用例：
+第一行三个词对应三组用例：
 
 - 离线降级 → `test_offline_reply_does_not_use_api`、`test_api_failure_falls_back_to_template`；
-- 成本闸门 → `test_api_is_used_once_then_cooldown`；
+- 成本闸门 → `test_api_is_used_once_then_cooldown`、`test_from_env_defaults_to_no_cooldown`；
 - 日志格式 → `test_offline_reply_does_not_use_api` 里的字段断言、`test_greeting_does_not_write_log`。
 
 写测试文件时先写这一行，能防止你后来越加越多、忘了这个文件到底在守什么。
 
-### 4.2 第 3–14 行：只导入需要的东西
+后面的"教学注解"澄清了一个容易误解的点：**这个测试文件只是没有直接 `import pygame`**；它导入的 `dialogue_engine` 会经由 `settings` 间接导入 pygame。所以它依然要求环境里装了 pygame，只是不需要创建窗口或 dummy 显示，CI 上照样能快速跑完。真要单独验证 `llm.py` 的纯逻辑，可以直接 `import llm`，它本身不依赖 pygame。
+
+"测试隔离的三件套"则是后面所有用例的共同前提：
+
+1. `TemporaryDirectory` 让每个测试拥有独立的日志与冷却状态目录；
+2. `force_offline` / `fake_chat` 把网络和费用挡在测试之外；
+3. `clock` 让冷却测试用固定时间戳验证逻辑，而不用真的等 600 秒。
+
+### 4.2 第 17–28 行：只导入需要的东西
 
 ```python
 import json
@@ -196,11 +218,11 @@ from dialogue_engine import DialogueEngine
 from llm import DeepSeekConfig, build_messages, greeting_line, offline_reply
 ```
 
-注意**没有导入 pygame**。这意味着这个测试文件可以在完全没有显示环境的地方跑，也不需要 dummy 驱动。对话逻辑本来就和窗口无关，测试文件把这一点体现得很清楚。
+注意**没有直接导入 pygame**。测试自己不需要创建窗口、不需要 dummy 驱动，对话逻辑本来就和窗口无关。不过别把这句话记成"环境里不用装 pygame"：它导入的 `dialogue_engine` 会经由 `settings` 间接导入 pygame（见 `dialogue_engine.py:63-67`），所以依赖仍然要装，只是跑测试时不用开显示。
 
 `json` 用来解析日志行；`os` + `mock.patch.dict` 用来临时摘掉/恢复环境变量（默认无冷却用例）；`tempfile` 提供临时目录；`Path` 让路径拼接比字符串更清楚；`greeting_line` / `offline_reply` 直接被离线台词用例调用。
 
-### 4.3 第 17–26 行：每个测试一个临时世界
+### 4.3 第 31–45 行：每个测试一个临时世界
 
 ```python
 def setUp(self) -> None:
@@ -228,7 +250,7 @@ with self.log_path.open("a", encoding="utf-8") as handle:
 
 所以清理不会遇到 `PermissionError`。如果你以后把日志改成"长期打开的文件句柄"，记得在 `tearDown` 里先关闭，否则 Windows 会拒绝删目录。
 
-### 4.4 第 28–34 行：`_engine` 是测试的"装配台"
+### 4.4 第 47–59 行：`_engine` 是测试的"装配台"
 
 ```python
 def _engine(self, **kwargs) -> DialogueEngine:
@@ -249,7 +271,7 @@ def _engine(self, **kwargs) -> DialogueEngine:
 
 这也是一个可读性技巧：**测试方法里出现的关键字，就是它真正在测的东西。** 看到 `_engine(force_offline=True)` 就知道这个用例测离线；看到 `clock=lambda: 1000.0` 就知道它测时间相关逻辑。
 
-### 4.5 第 36–52 行：离线时不调 API，但仍然写完整日志
+### 4.5 第 61–78 行：离线时不调 API，但仍然写完整日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -281,7 +303,7 @@ else:
 
 **③ `assertIn("今天过得怎么样", reply.text)`**
 
-`offline_reply()` 会把玩家的话头接住（`llm.py:423-431`）：
+`offline_reply()` 会把玩家的话头接住（`llm.py:657-668`）：
 
 ```python
 ask = clip(player_text, 18)
@@ -313,9 +335,9 @@ for event in events:
     self.assertEqual(set(event), {"speaker", "text", "time"})
 ```
 
-`make_event()` 在 `llm.py:199-218` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
+`make_event()` 在 `llm.py:311-340` 里构造的字典只有这三个键；`event_to_jsonl` 原样序列化。集合比较能抓住"有人偷偷加了 `id` 或 `mood` 字段"这类契约变化。
 
-### 4.6 第 54–78 行：第一次真调，第二次必须被冷却拦住
+### 4.6 第 80–113 行：第一次真调，第二次必须被冷却拦住
 
 ```python
 calls: list[list[dict[str, str]]] = []
@@ -366,9 +388,9 @@ t=1000.0  第二次 say
 3. **`calls` 记录的是 messages 列表，不只是次数。** 以后想断言"发出去的 prompt 包含玩家台词"，可以直接检查 `calls[0]`。
 4. **`reason` 是给 HUD 看的。** 玩家看到"冷却中"不是 bug，而是省钱策略在工作；测试确认这个原因没有被别的分支覆盖。
 
-还有一个生产细节：**时间是在发请求之前记的**（`dialogue_engine.py:191-192`）。这样即使请求失败，冷却也已经生效，不会在冷却期内反复重试、反复烧钱。测试 3 没有直接断言这一点，但它是同一套成本策略的另一半。
+还有一个生产细节：**时间是在发请求之前记的**（`dialogue_engine.py:206-207`）。这样即使请求失败，冷却也已经生效，不会在冷却期内反复重试、反复烧钱。测试 3 没有直接断言这一点，但它是同一套成本策略的另一半。
 
-### 4.7 第 80–91 行：API 失败要降级，而不是让游戏崩
+### 4.7 第 115–128 行：API 失败要降级，而不是让游戏崩
 
 ```python
 def broken_chat(messages, config):
@@ -409,7 +431,7 @@ except Exception as exc:
 
 这是"断言契约，不断言实现"的好例子。
 
-### 4.8 第 93–98 行：第一条 system 消息必须逐字稳定
+### 4.8 第 130–137 行：第一条 system 消息必须逐字稳定
 
 ```python
 first = build_messages(self.chen, [], player_text="你好")
@@ -427,7 +449,7 @@ self.assertEqual(first[0]["role"], "system")
 - 第一条是稳定契约，必须逐字一致；
 - 后面的动态消息本来就应该随玩家台词变化，断言完整列表会非常脆。
 
-### 4.9 第 100–105 行：默认不冷却
+### 4.9 第 139–148 行：默认不冷却
 
 ```python
 with mock.patch.dict(os.environ, {}, clear=False):
@@ -436,7 +458,7 @@ with mock.patch.dict(os.environ, {}, clear=False):
 self.assertEqual(config.min_interval_seconds, 0)
 ```
 
-旧版默认是 600 秒，玩家和同一个角色聊到第二句就会在不知情的情况下被切回本地模板，看起来像"DeepSeek 没接上"。现在 `llm.py:50` 把默认值改成 `DEFAULT_MIN_INTERVAL_SECONDS = 0`，`DeepSeekConfig` 的字段默认值和 `from_env()` 的回退都用它。
+旧版默认是 600 秒，玩家和同一个角色聊到第二句就会在不知情的情况下被切回本地模板，看起来像"DeepSeek 没接上"。现在 `llm.py:77` 把默认值改成 `DEFAULT_MIN_INTERVAL_SECONDS = 0`，`DeepSeekConfig` 的字段默认值和 `from_env()` 的回退都用它。
 
 这个测试只做一件事：**即使当前终端没有设环境变量，配置拿到的也是 0**。用 `mock.patch.dict` 是为了不真的改动开发机的环境；`clear=False` 保留其他环境变量，再手动 `pop` 掉 `DEEPSEEK_MIN_INTERVAL_SECONDS`，避免测试受外部 shell 影响。想验证显式设置仍然有效，可以再加一条：
 
@@ -445,7 +467,7 @@ with mock.patch.dict(os.environ, {"DEEPSEEK_MIN_INTERVAL_SECONDS": "600"}):
     self.assertEqual(DeepSeekConfig.from_env().min_interval_seconds, 600)
 ```
 
-### 4.10 第 107–116 行：当前玩家发言只出现一次，且提示允许现实常识
+### 4.10 第 150–168 行：当前玩家发言只出现一次，且提示允许现实常识
 
 ```python
 events = [
@@ -465,7 +487,7 @@ self.assertIn("现实世界", messages[1]["content"])
 2. system 的历史里不再出现这句话；
 3. 第二条 system（动态提示）里包含"现实世界"——提醒模型可以自然聊城市、食物、旅行等常识，不必硬扯回渔夫镇。
 
-### 4.11 第 118–131 行：离线台词不能像状态播报
+### 4.11 第 170–192 行：离线台词不能像状态播报
 
 ```python
 long_ask = "你" * 80
@@ -489,7 +511,7 @@ for character in self.characters:
 - `long_ask` 是 80 个"你"，验证 `ask = clip(player_text, 18)` 之后拼出来仍然 ≤ 100 字；
 - 不允许出现旧版问候语里的"情绪是"和离线模板里的"我现在的感觉就是"——这类旁白把心情逐项念出来，正是玩家觉得"像模板"的原因。
 
-### 4.12 第 133–137 行：打招呼不写日志
+### 4.12 第 194–200 行：打招呼不写日志
 
 ```python
 engine = self._engine(force_offline=True)
@@ -504,7 +526,7 @@ self.assertFalse((self.root / "dialogue.jsonl").exists())
 return greeting_line(character)
 ```
 
-`greeting_line()` 在 `llm.py:477-499` 里纯本地拼一句话，不调 API、不写日志。
+`greeting_line()` 在 `llm.py:724-756` 里纯本地拼一句话，不调 API、不写日志。
 
 为什么这点值得测试？因为"打开对话框"和"玩家真正说话"是两件事：
 
@@ -638,10 +660,10 @@ return greeting_line(character)
 | 我依赖 | `dialogue_engine.py` | `DialogueEngine(characters, *, config, force_offline, log_path, state_path, min_interval_seconds, chat_fn, clock)`；`say()` 返回 `Reply`；`greeting()` 返回 `str` |
 | 我依赖 | `llm.py` | `DeepSeekConfig(api_key=...)`、`build_messages(character, events, player_text=...)` |
 | 我依赖 | `settings.py` | 只通过默认值间接依赖 `DIALOGUE_LOG`、`API_STATE_FILE`、`HISTORY_LIMIT`；测试全部覆盖成临时路径 |
-| 我不碰 | pygame / `game/` | 对话测试完全不需要窗口 |
+| 我不直接用 | pygame / `game/` | 不需要窗口或 dummy 驱动；但经 `dialogue_engine → settings` 间接依赖 pygame，环境里要装 |
 | 我被谁跑 | 开发者 / CI | `python -m unittest discover -s tests` |
 
-`DialogueEngine` 的构造函数参数（`dialogue_engine.py:78-90`）就是为这种测试留的接口：
+`DialogueEngine` 的构造函数参数（`dialogue_engine.py:89-101`）就是为这种测试留的接口：
 
 ```python
 def __init__(
@@ -680,7 +702,7 @@ cd C:\Users\qqh\PygameFishmanTown
 .\.venv\Scripts\python -m unittest discover -s tests -v
 ```
 
-这个文件不需要 pygame、不需要显示器，普通 CI 容器就能跑。
+这个文件不需要显示器、窗口或 dummy 驱动，普通 CI 容器就能跑；但环境里仍要装好 pygame，因为 `dialogue_engine` 会经由 `settings` 间接导入它（测试文件本身不直接 `import pygame`）。
 
 调试时可能会遇到：
 

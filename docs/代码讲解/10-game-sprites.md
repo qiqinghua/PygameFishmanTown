@@ -513,7 +513,7 @@ def update(self, dt: float, player: Player, near: bool) -> None:
 | 我调用地图 | `game/tilemap.py:610` | `rect_walkable(feet)` |
 | 我被排序 | `game/world.py:269-273` | 按 `base_y` |
 | 我被绘制 | `game/world.py:275-277` | `item.draw(screen, camera)` |
-| 我服务 UI | `game/ui.py:449-455` | 缺少大立绘时，对话框回退头像取 `npc.frames["down"][0]` |
+| 我服务 UI | `game/ui.py:603-610` | 缺少大立绘时，对话框回退头像取 `npc.frames["down"][0]` |
 
 **坐标契约**：世界坐标、脚底中心、y 向下增大。`World` 创建角色时写的是：
 

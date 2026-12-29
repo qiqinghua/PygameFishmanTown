@@ -97,7 +97,7 @@ Python 的模块只会执行一次，如果这里写的是模块级 `CHARACTERS 
 
 这带来两个后果：
 
-1. **列表顺序就是时间顺序**。`llm.py:304` 取 `life_events[-1]` 当"最近经历"，不会去比较 `time` 的大小。
+1. **列表顺序就是时间顺序**。`llm.py:487` 取 `life_events[-1]` 当"最近经历"，不会去比较 `time` 的大小。
 2. **字符串排序不可靠**。`"Y10-M1" < "Y6-M1"` 为 `True`，因为逐字符比较时 `'1' < '6'`。所以千万不要用 `sorted(events, key=lambda e: e.time)`。
 
 ### 2.5 关系是双向存储、可以不对称
@@ -220,11 +220,11 @@ speech_style=SpeechStyle(
 
 这三项都有下游用途：
 
-- `length="terse"` 让离线模板和问候语选短句（`llm.py:426-431`、`llm.py:492-493`）；
+- `length="terse"` 让离线模板和问候语选短句（`llm.py:662-668`、`llm.py:746-748`）；
 - `tone="blunt"` 会写进在线角色卡（`characters/model.py` 的稳定卡），但离线模板已不再用固定语气开场白，所以它不改变离线台词；
-- `quirks` 里的"潮汐/鱼汛"会被 `llm.py:366-372` 的正则命中，插入"潮水有涨有落，话也一样，急不得。"
+- `quirks` 里的"潮汐/鱼汛"会被 `llm.py:567-573` 的正则命中，插入"潮水有涨有落，话也一样，急不得。"
 
-注意 `_quirk_flavor` 是**按顺序找第一个命中就返回**（`llm.py:379-381`）。陈海生的两个 quirk 里，"潮汐/鱼汛"排在"哼"前面，所以实际只会用潮汐那句；"哼"那条正则要等到前面的都不命中才会轮到。这是内容顺序影响行为的一个小例子。
+注意 `_quirk_flavor` 是**按顺序找第一个命中就返回**（`llm.py:580-582`）。陈海生的两个 quirk 里，"潮汐/鱼汛"排在"哼"前面，所以实际只会用潮汐那句；"哼"那条正则要等到前面的都不命中才会轮到。这是内容顺序影响行为的一个小例子。
 
 所以 quirk 不是文学装饰，而是**离线对话的检索键**。
 
@@ -262,7 +262,7 @@ education=Education(
 | Y4-M2 | child_born | 女儿陈汐出生 |
 | Y6-M4 | job_change | 修好父亲的旧船，取名"归潮" |
 
-这些事件不是"背景设定"那么简单。`llm.py:304-307` 会把最后一条直接写进 prompt 的"[最近经历]"，离线模板也会把它嵌进台词（`llm.py:406-410`）。所以最后一条必须是"现在正在发生的事"，而不是随便一条。
+这些事件不是"背景设定"那么简单。`llm.py:487-490` 会把最后一条直接写进 prompt 的"[最近经历]"，离线模板也会把它嵌进台词（`llm.py:622-626`）。所以最后一条必须是"现在正在发生的事"，而不是随便一条。
 
 当前状态（`data.py:130-134`）：
 
@@ -274,7 +274,7 @@ state=CharacterState(
 ),
 ```
 
-`location` 只是 prompt 里的文字，**不决定角色站在哪里**——真正的位置在 `tilemap.npc_tiles`。`mood` 和 `current_goal` 会进入动态卡和离线台词（`llm.py:405-411`），所以它们要写成"可以说出口的状态"，而不是抽象标签。
+`location` 只是 prompt 里的文字，**不决定角色站在哪里**——真正的位置在 `tilemap.npc_tiles`。`mood` 和 `current_goal` 会进入动态卡和离线台词（`llm.py:621-628`），所以它们要写成"可以说出口的状态"，而不是抽象标签。
 
 ---
 
@@ -288,7 +288,7 @@ state=CharacterState(
 | `openness` | 0.46 | 中等偏低：务实 |
 | `stability` | 0.58 | 中等：忙碌时情绪起伏 |
 
-说话风格是 `normal / warm`，quirks 是"说话像吆喝，句尾常带‘哎——’""算账时喜欢掰手指"。这两条分别会被离线模板的"吆喝|掰手指"正则命中（`llm.py:368`），所以她的台词会带一点市井气。
+说话风格是 `normal / warm`，quirks 是"说话像吆喝，句尾常带‘哎——’""算账时喜欢掰手指"。这两条分别会被离线模板的"吆喝|掰手指"正则命中（`llm.py:569`），所以她的台词会带一点市井气。
 
 价值观 `wealth / community / family`：先谋生，再照应街坊，最后是家。学历是高中，学校写了"青沙湾中学"，`fields` 是"集市买卖 / 记账"——**学历和谋生技能是两件事**，这个字段设计允许她"读过高中，但真正会的是做买卖"。
 
@@ -313,7 +313,7 @@ state=CharacterState(
 | `openness` | 0.44 | 中等偏低：信手艺，不追新 |
 | `stability` | 0.78 | 高：沉得住 |
 
-`length="normal" / tone="neutral"`，唯一的 quirk 是"三句话不离榫卯和木料"。离线模板会命中"榫卯|木料"，给出"话跟榫头一样，卡准了才牢。"（`llm.py:369`）。
+`length="normal" / tone="neutral"`，唯一的 quirk 是"三句话不离榫卯和木料"。离线模板会命中"榫卯|木料"，给出"话跟榫头一样，卡准了才牢。"（`llm.py:570`）。
 
 价值观 `craft / honor / community`：手艺、信誉、街坊。学历写"自学"，`institutions=[]`，`fields=["木工", "船体修补"]`——这是四个人里唯一没有学校的，但没人会觉得他"没文化"，因为 `fields` 说明了他会什么。
 
@@ -333,7 +333,7 @@ state=CharacterState(
 | `openness` | 0.92 | 最高：好奇、愿意打破常规 |
 | `stability` | 0.40 | 最低：情绪起伏大 |
 
-`length="verbose" / tone="sarcastic"`，quirks 是"喜欢把人和光影、颜色作比较""说完正事会突然走神看海"。前者命中离线模板的"光影|颜色"（`llm.py:370`），后者不会被正则命中，但它会通过 `render_stable_card` 进入在线 prompt，让模型知道这个人的说话习惯。
+`length="verbose" / tone="sarcastic"`，quirks 是"喜欢把人和光影、颜色作比较""说完正事会突然走神看海"。前者命中离线模板的"光影|颜色"（`llm.py:571`），后者不会被正则命中，但它会通过 `render_stable_card` 进入在线 prompt，让模型知道这个人的说话习惯。
 
 价值观 `freedom / curiosity / love`：自由、好奇、爱。学历是四个人里最高的：大学，省城美术学院，油画/风景写生。
 
@@ -360,7 +360,7 @@ state=CharacterState(
 
 第二种写法多了四个可被模型使用的信息：**天气（雨天）、动作（赊）、物品（一筐鲱鱼）、因果（从此熟络）**。当模型要生成一句台词时，它可以把"鲱鱼""雨天""赊账"这些具体名词自然地嵌进去，而不是只能说"我们关系不错"。
 
-更实际的原因是：**这个项目没有长期记忆数据库。** 角色的"过去"就是这些字符串。`render_stable_card` 把最近 5 条经历原样拼进 prompt（`model.py:129`），离线模板则把最后一条嵌进句子（`llm.py:406-410`）。你写得越具体，模型和模板能复用的素材就越多。
+更实际的原因是：**这个项目没有长期记忆数据库。** 角色的"过去"就是这些字符串。`render_stable_card` 把最近 5 条经历原样拼进 prompt（`model.py:129`），离线模板则把最后一条嵌进句子（`llm.py:622-626`）。你写得越具体，模型和模板能复用的素材就越多。
 
 具体写法有三个小技巧：
 
@@ -644,8 +644,8 @@ Building(
 | **返回** | 长度为 4 的列表，顺序固定：陈、林、阿木、苏 |
 | **副作用** | 无；每次调用都新建所有对象 |
 | **边界** | 返回的是普通 list，调用方可以随意排序/修改，不会影响下一次调用 |
-| **调用方** | `game/world.py:48`、`tests/test_dialogue.py:19` |
-| **顺序约定** | `tests/test_dialogue.py:20` 用 `characters[0]` 当陈海生；调整顺序时要注意这个隐含假设 |
+| **调用方** | `game/world.py:48`、`tests/test_dialogue.py:36` |
+| **顺序约定** | `tests/test_dialogue.py:38` 用 `characters[0]` 当陈海生；调整顺序时要注意这个隐含假设 |
 
 ---
 
@@ -702,12 +702,12 @@ palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 
 | 字段 | 下游用法 |
 | --- | --- |
-| `identity.name` | prompt 角色卡（`model.py:122`）、离线台词（`llm.py:417`） |
+| `identity.name` | prompt 角色卡（`model.py:122`）、离线台词（`llm.py:641`） |
 | `personality.*` | 稳定卡里的 Big Five 文字（`model.py:117-124`） |
-| `speech_style.length` | 在线 prompt（稳定卡）+ 离线模板/问候语的句长（`llm.py:426-445`、`llm.py:492-499`）；`tone` 只在稳定卡里，离线模板不再使用 |
-| `speech_style.quirks` | 离线风味正则（`llm.py:375-382`） |
-| `life_events[-1]` | prompt 的"[最近经历]"（`llm.py:303-307`）、离线台词（`llm.py:406-410`） |
-| `state.mood/current_goal/location` | 动态卡（`llm.py:309`）与离线台词（`llm.py:405-411`） |
+| `speech_style.length` | 在线 prompt（稳定卡）+ 离线模板/问候语的句长（`llm.py:662-683`、`llm.py:746-756`）；`tone` 只在稳定卡里，离线模板不再使用 |
+| `speech_style.quirks` | 离线风味正则（`llm.py:576-583`） |
+| `life_events[-1]` | prompt 的"[最近经历]"（`llm.py:486-490`）、离线台词（`llm.py:622-626`） |
+| `state.mood/current_goal/location` | 动态卡（`llm.py:493`）与离线台词（`llm.py:621-628`） |
 | `relationships` | **当前没有下游消费者** |
 
 最后一行值得强调：关系数据写得很细，但 prompt 和离线模板都没用它。想让"好感"影响说话，需要自己扩展 `render_dynamic_state` 或 `llm.build_messages`。
@@ -716,7 +716,7 @@ palette = NPC_LOOKS.get(look_name, PLAYER_LOOK)
 
 ### 6.5 与测试
 
-- `tests/test_dialogue.py:12,17` 直接 `load_characters()`，离线模式跑通即说明数据字段没缺；
+- `tests/test_dialogue.py:26,36-38` 直接 `load_characters()`，离线模式跑通即说明数据字段没缺；
 - `tests/test_map.py` 验证 `npc_tiles` 的可达性和建筑；
 - 没有任何测试验证"data 的 id 集合 == tilemap 的 id 集合"或"life_events 有序"。这正是第 8 节练习 3 要补的。
 

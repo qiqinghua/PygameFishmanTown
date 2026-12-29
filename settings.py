@@ -147,12 +147,18 @@ def load_font(size: int, bold: bool = False) -> pygame.font.Font:
 # ---------------------------------------------------------------------------
 
 # __file__ 是本文件路径；resolve().parent 找到项目根目录，不依赖启动时的工作目录。
+# 教学注解：如果写成相对路径 "logs"，从别的目录启动（比如双击快捷方式、
+# 或在 tests 目录运行）就会把日志写到别处。基于 __file__ 的绝对路径不会漂。
 ROOT_DIR = Path(__file__).resolve().parent
 LOG_DIR = ROOT_DIR / "logs"
 DIALOGUE_LOG = LOG_DIR / "dialogue.jsonl"
 CACHE_DIR = ROOT_DIR / ".cache"
 API_STATE_FILE = CACHE_DIR / "api_state.json"
 # 四位居民的大立绘：按角色 id 命名，透明 PNG，由 game/ui.py 懒加载。
+# 教学注解：素材路径也放在 settings，而不是写死在 ui.py 里。
+# 这样所有"东西放在哪"的路径集中在本文件；以后要打包成 exe 或换素材目录，
+# 只需要改这里。注意它指向源码目录下的 assets/，不是 logs/ 那种运行数据。
+# 目录里缺图不会让启动失败：load_portrait() 返回 None，UI 自动回退像素头像。
 PORTRAIT_DIR = ROOT_DIR / "assets" / "portraits"
 
 # 对话记录在 prompt 里最多带多少条。太多会浪费 token。
@@ -160,6 +166,11 @@ HISTORY_LIMIT = 20
 
 # 同一个 NPC 两次真实调用 DeepSeek 之间至少隔多少秒。
 # 0 表示不限制：有 key 时每句话都能真实调用。想控制成本可以设成 600。
-# 注意：真正生效的是 llm.DEFAULT_MIN_INTERVAL_SECONDS / DeepSeekConfig；
-# 这里保留同名常量方便查阅，改冷却时两处要一起改。
+# 教学注解（重要坑）：真正生效的是 llm.DEFAULT_MIN_INTERVAL_SECONDS 和
+# DeepSeekConfig.min_interval_seconds，不是这个常量！目前没有其他模块
+# import 它，它只是"文档式常量"。改默认冷却时要同步改：
+#   settings.MIN_API_INTERVAL_SECONDS
+#   llm.DEFAULT_MIN_INTERVAL_SECONDS
+# 否则会出现"这里写 600、实际程序仍按 0 运行"的假象。
+# 对玩家来说，最简单的覆盖方式仍是环境变量 DEEPSEEK_MIN_INTERVAL_SECONDS。
 MIN_API_INTERVAL_SECONDS = 0

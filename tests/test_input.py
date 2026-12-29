@@ -1,7 +1,7 @@
 """输入法开关与对话框自由输入测试。
 
 这里不测试 Windows API 有没有真的生效（那需要真实窗口，CI 上跑不了），
-只测试两件事：
+只测试下面三类契约：
 
 1. 输入法开关的状态机是对的：
    - 游戏启动后处于"关闭输入法"状态；
@@ -10,10 +10,22 @@
    - 关闭输入框后 disable_ime() 恢复"关闭输入法"。
 2. 对话框在 dummy 驱动下能正确收集文字、处理拼写/退格/取消和长度限制，
    并把提交的文字经 World.handle_event 路由到回复逻辑。
+3. 四位居民的大立绘素材真实存在、能被 load_portrait() 加载并画进对话框；
+   缺图时返回 None（触发像素头像回退），且 limit_text_lines() 会按行数截断
+   并用省略号收尾。
 
 状态机错了，玩家就会遇到两种相反的问题：
   * 平时按 WASD 被输入法吃掉（该关的时候没关）；
   * 想打字却打不出来（该开的时候没开）。
+
+教学注解：为什么一开始就设 SDL_VIDEODRIVER=dummy？
+------------------------------------------------
+测试机可能没有显示器（CI / 远程终端）。在 import pygame 之前把视频驱动设为
+dummy，pygame 就会用"内存里的假屏幕"初始化：字体、Surface、convert_alpha()
+都能工作，但不会弹窗口。注意这个环境变量必须在 import pygame 之前设置；
+另外 `load_portrait()` 里的 `convert_alpha()` 要求已经有一个 display surface，
+所以两个测试类的 `setUpClass` 都会确保创建好 64x64 的显示 Surface：
+第一个类总是创建，第二个类只在 `get_surface()` 为 None 时补建。
 """
 
 from __future__ import annotations
@@ -190,17 +202,39 @@ class DialogueInputTests(unittest.TestCase):
         self.box.draw(surface)
 
     def test_portrait_assets_load_and_draw_for_all_npcs(self) -> None:
-        # 四位居民都要有透明立绘；缺图时应退回像素头像而不是让对话框报错。
+        # 验证目标（素材契约 + 绘制冒烟 + 回退信号）：
+        # 1) 四位居民都有 assets/portraits/{id}.png，load_portrait() 能加载并缩放；
+        # 2) 用真实角色 id 构造 NPC，走 open() → draw() → close() 不抛异常；
+        # 3) 不存在的 id 返回 None，保证 draw() 能走像素头像回退分支。
+        #
+        # 教学注解：为什么把 import 放在函数里？
+        # 这是原测试的写法，把 load_portrait/load_characters 的依赖显式
+        # 收在用例内部，读测试体时能看到它用到了哪些模块；两者在模块顶层
+        # 其实也可导入，因为 pygame 与 data 早已可用。这里保留局部 import，
+        # 是为了让这段测试保持最小改动、依赖关系一眼可见。
+        #
+        # 为什么只断言 get_height() > 200 而不写死 310/350？
+        # 测试锁的是"立绘够大、不是占位小图"，具体像素高度属于视觉调参，
+        # 交给代码里的 DEFAULT_PORTRAIT_HEIGHT / PORTRAIT_HEIGHTS 决定；否则
+        # 美术每调一次尺寸就要改测试。素材存在性由 assertIsNotNone 保证。
         from data import load_characters
         from game.ui import load_portrait
 
         characters = load_characters()
+        # draw() 需要一个目标 Surface；这里不用 display surface，直接新建
+        # 屏幕大小的普通 Surface 即可，因为 draw() 只做 blit 不读屏幕像素。
         surface = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT))
         for character in characters:
+            # subTest：四位居民独立执行；苏遥缺图时会明确报 character="su_yao"，
+            # 而不是只报"循环里某处失败"。
             with self.subTest(character=character.id):
                 portrait = load_portrait(character.id)
                 self.assertIsNotNone(portrait)
-                self.assertGreater(portrait.get_height(), 200)
+                # portrait 已保证非 None（上一行失败会直接终止该 subTest）；
+                # 类型检查器不一定理解 assertIsNotNone，加 type: ignore 仅用于静态提示。
+                self.assertGreater(portrait.get_height(), 200)  # type: ignore[union-attr]
+                # 用真实 id 构造最小 NPC：draw() 通过 npc.character_id 找立绘，
+                # 通过 npc.name / home_name 画标题文字。
                 npc = NPC(
                     character.id,
                     character.identity.name,
@@ -211,10 +245,16 @@ class DialogueInputTests(unittest.TestCase):
                 self.box.open(npc, "你好。")
                 self.box.draw(surface)
                 self.box.close()
+        # 缺图契约：不存在的角色 id 必须返回 None，而不是抛异常或返回 1x1 占位图。
         self.assertIsNone(load_portrait("__missing__"))
 
     def test_limit_text_lines_truncates_with_ellipsis(self) -> None:
-        # 窄正文区放不下超长回声/回复时，只保留限定行数并在末尾加省略号。
+        # 验证目标：窄正文区放不下超长回声/回复时，只保留限定行数并在末尾加省略号。
+        #
+        # 参数选择：15px 字体、80 个"字"、460px 宽、最多 2 行。
+        # 80 个汉字在 460px 里远超 2 行（每行约 25 字），所以必然走截断分支。
+        # 断言只锁两个契约：行数 <= 2（且实际等于 2）和末行以"…"结尾；
+        # 不锁"每行具体断在哪个字"——那由字体度量决定，换字体就会变。
         from game.ui import limit_text_lines
         from settings import load_font
 

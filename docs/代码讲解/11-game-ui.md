@@ -1,6 +1,6 @@
 # `game/ui.py`：没有控件库，就自己画 HUD、对话框和历史记录
 
-> 文件位置：`game/ui.py` · 851 行 · 难度：★★★☆☆
+> 文件位置：`game/ui.py` · 1025 行 · 难度：★★★☆☆
 >
 > 前置阅读：[`02-settings.md`](02-settings.md)（颜色、字体、`load_font`）、[`10-game-sprites.md`](10-game-sprites.md)（`npc.frames` 从哪来）、[`13-game-platform_input.md`](13-game-platform_input.md)（输入法开关）。
 >
@@ -128,49 +128,50 @@ pygame 默认字体不含中文。`settings.load_font(size, bold)` 会按候选�
 
 | 行号 | 内容 | 一句话 |
 | --- | --- | --- |
-| 1–20 | 模块 docstring | 三块 UI + 学习提示（含输入法按需开关、大立绘与回退） |
-| 22–43 | import | dataclass、datetime、pygame、`platform_input`、`NPC`、颜色/尺寸/字体/`PORTRAIT_DIR` |
-| 45–51 | `DIALOGUE_OPTIONS` | 4 个固定选项，第 4 个是“离开” |
-| 53–54 | `MAX_INPUT_CHARS` | 自由输入草稿上限 80 字 |
-| 56–62 | 立绘常量与缓存 | 默认高 310、苏遥 350、`_PORTRAIT_CACHE` |
-| 65–87 | `load_portrait()` | 从 `assets/portraits/{id}.png` 加载、等比缩放、缓存 |
-| 90–109 | `wrap_text()` | 按像素宽度逐字换行 |
-| 112–133 | `limit_text_lines()` | 换行后限制行数，超出用省略号收尾 |
-| 136–151 | `draw_panel` | 半透明圆角面板 |
-| 154–174 | `draw_keycap` | 键帽 `[E]` / `[1]` / `[T]` |
-| 177–197 | `DialogueState` | 展示内容 + 计时 + 3 个自由输入字段 |
-| 200–654 | `DialogueBox` | 打开/关闭/等待/回复/输入/事件/按键/绘制 |
-| 210 | `CHARS_PER_SECOND` | 打字机速度 40 字/秒 |
-| 212–214 | `__init__` | 两个字段：`visible`、`state` |
-| 220–223 | `panel_rect` | 对话框矩形：`Rect(30, H-360, W-60, 334)` |
-| 225–229 | `input_rect` | 输入文字区域，同时定位候选框 |
-| 231–241 | `open` | 先 `_end_input()`，招呼语直接显示完 |
-| 243–246 | `close` | 先 `_end_input()`，清空状态 |
-| 248–259 | `open_input` | 进入自由输入：放回输入法、定位候选框 |
-| 261–269 | `_end_input` | 退出自由输入：关输入法、清草稿/拼写 |
-| 271–279 | `set_pending` | 先 `_end_input()`，清正文、记回声、进入等待 |
-| 281–289 | `set_reply` | 写入回复、重置打字计时 |
-| 295–304 | `update` | 按时间推进 `visible_chars` |
-| 306–325 | `handle_event` | 按键走 `handle_key`；输入模式下处理 `TEXTINPUT`/`TEXTEDITING` |
-| 327–369 | `handle_key` | 打字机补全 / 输入模式 / T·Enter 打开 / 选项 / Esc |
-| 371–382 | `_append_text` | 把已上屏文字过滤后追加，最多 80 字 |
-| 384–392 | `_set_composition` | 记录拼写预览（过滤控制字符） |
-| 394–423 | `_handle_input_key` | 输入模式下的 Esc / Enter / Backspace |
-| 429–568 | `draw` | 大立绘/回退头像、动态文字区、回声与正文截断、提示/输入框/选项、原因 |
-| 570–654 | `_draw_input_box` | 输入框：已上屏文字、拼写强调色、闪烁光标、计数提示 |
-| 657–736 | `HUD` | 左上镇名、右上后端状态、底部提示、靠近 NPC 提示 |
-| 739–829 | `HistoryOverlay` | 遮罩 + 分页浏览 |
-| 832–838 | `_format_time` | ISO 时间 → `HH:MM` |
-| 841–851 | `_reason_label` | 原因代码 → 中文 |
+| 1–37 | 模块 docstring | 三块 UI + 学习提示（含输入法按需开关、大立绘与回退） |
+| 39–60 | import | dataclass、datetime、pygame、`platform_input`、`NPC`、颜色/尺寸/字体/`PORTRAIT_DIR` |
+| 62–69 | `DIALOGUE_OPTIONS` | 4 个固定选项，第 4 个是“离开” |
+| 71–74 | `MAX_INPUT_CHARS` | 自由输入草稿上限 80 字 |
+| 79–92 | 立绘常量与缓存 | 默认高 310、苏遥 350、`_PORTRAIT_CACHE` |
+| 95–155 | `load_portrait()` | 从 `assets/portraits/{id}.png` 加载、等比缩放、缓存 |
+| 158–189 | `wrap_text()` | 按像素宽度逐字换行 |
+| 192–245 | `limit_text_lines()` | 换行后限制行数，超出用省略号收尾 |
+| 248–263 | `draw_panel` | 半透明圆角面板 |
+| 266–286 | `draw_keycap` | 键帽 `[E]` / `[1]` / `[T]` |
+| 289–309 | `DialogueState` | 展示内容 + 计时 + 3 个自由输入字段 |
+| 312–828 | `DialogueBox` | 打开/关闭/等待/回复/输入/事件/按键/绘制 |
+| 322 | `CHARS_PER_SECOND` | 打字机速度 40 字/秒 |
+| 324–326 | `__init__` | 两个字段：`visible`、`state` |
+| 332–345 | `panel_rect` | 对话框矩形：`Rect(30, H-360, W-60, 334)` |
+| 347–351 | `input_rect` | 输入文字区域，同时定位候选框 |
+| 353–363 | `open` | 先 `_end_input()`，招呼语直接显示完 |
+| 365–368 | `close` | 先 `_end_input()`，清空状态 |
+| 370–381 | `open_input` | 进入自由输入：放回输入法、定位候选框 |
+| 383–391 | `_end_input` | 退出自由输入：关输入法、清草稿/拼写 |
+| 393–401 | `set_pending` | 先 `_end_input()`，清正文、记回声、进入等待 |
+| 403–411 | `set_reply` | 写入回复、重置打字计时 |
+| 417–426 | `update` | 按时间推进 `visible_chars` |
+| 428–447 | `handle_event` | 按键走 `handle_key`；输入模式下处理 `TEXTINPUT`/`TEXTEDITING` |
+| 449–491 | `handle_key` | 打字机补全 / 输入模式 / T·Enter 打开 / 选项 / Esc |
+| 493–504 | `_append_text` | 把已上屏文字过滤后追加，最多 80 字 |
+| 506–514 | `_set_composition` | 记录拼写预览（过滤控制字符） |
+| 516–545 | `_handle_input_key` | 输入模式下的 Esc / Enter / Backspace |
+| 551–742 | `draw` | 大立绘/回退头像、动态文字区、回声与正文截断、提示/输入框/选项、原因 |
+| 744–828 | `_draw_input_box` | 输入框：已上屏文字、拼写强调色、闪烁光标、计数提示 |
+| 831–910 | `HUD` | 左上镇名、右上后端状态、底部提示、靠近 NPC 提示 |
+| 913–1003 | `HistoryOverlay` | 遮罩 + 分页浏览 |
+| 1006–1012 | `_format_time` | ISO 时间 → `HH:MM` |
+| 1015–1025 | `_reason_label` | 原因代码 → 中文 |
 
 ---
 
 ## 4. 逐段讲解
 
-### 4.1 第 45–54 行：4 个固定选项 + 自由输入上限
+### 4.1 第 62–74 行：4 个固定选项 + 自由输入上限
 
 ```python
 # 对话选项。key 是玩家按的数字，text 会作为“玩家说的话”送进对话引擎。
+# 前三项对应 game/world.py 里的 PLAYER_LINES 固定话题，第四项是“离开”。
 DIALOGUE_OPTIONS = (
     ("1", "今天过得怎么样？"),
     ("2", "你最近在忙什么？"),
@@ -179,8 +180,12 @@ DIALOGUE_OPTIONS = (
 )
 
 # 自由输入框最多容纳的字符数。限制长度既方便排版，也避免一次提交过多 token。
+# 80 是体验和成本的折中：中文 80 字在 18px 字体、窄文字区里约 4 行，
+# 刚好能被对话框正文区的省略号截断兜住。
 MAX_INPUT_CHARS = 80
 ```
+
+源码在教学注解里补了两条来由：`DIALOGUE_OPTIONS` 前三项对应 `world.PLAYER_LINES` 的固定话题，第 4 项是“离开”；`MAX_INPUT_CHARS = 80` 是“排版 + token 成本”的折中，且 80 字在窄文字区里大约 4 行，正好由正文区的省略号截断兜底。
 
 `world.py` 里另有一份固定台词的纯文本：
 
@@ -206,7 +211,7 @@ PLAYER_LINES = (
 
 第 4 项不是一个“问题”，而是一个伪装成选项的“离开”按钮。它只关闭对话框，不产生网络请求、不写对话日志、不花 token。
 
-`draw` 里还有个视觉提示：`draw_keycap(..., active=index < 3)`（第 532 行）。前三个键帽高亮，第 4 个不高亮；第三行的 `T` 键帽是 `active=True`。
+`draw` 里还有个视觉提示：`draw_keycap(..., active=index < 3)`（第 706 行）。前三个键帽高亮，第 4 个不高亮；第三行的 `T` 键帽是 `active=True`。
 
 自由输入不是第 5 个固定选项：玩家打开输入框、打到一半取消，不会写日志、不花 token；只有按 Enter 提交了非空文字，才会返回 `("say", text)`。
 
@@ -227,7 +232,7 @@ elif (
 
 > **重构思考**：固定选项的文案和玩家台词是同一个东西，却存在两个文件里，靠“前 3 个索引对齐”这种隐式约定维持。加第 4 个问题时，你必须同时改 `ui.DIALOGUE_OPTIONS`、`world.PLAYER_LINES`、`handle_key` 里的 `K_1..K_4` 范围，漏一个就出错。更稳的做法是只保留一份数据，用一个字段区分“提问”和“离开”。自由输入用 `("say", text)` 已经绕开了这份固定映射。
 
-### 4.2 第 90–109 行：中文换行只能逐字量
+### 4.2 第 158–189 行：中文换行只能逐字量
 
 ```python
 def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
@@ -273,7 +278,7 @@ def wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
 - `text` 以 `\n` 结尾：`split` 会产生最后一个空串，于是多一个空行。本作的文本没有这种结尾（自由输入还会主动过滤换行）。
 - 复杂度是 O(行长²)（每次 `font.size` 都重新量整行）。对话正文每行几十字，可以接受；不要拿它去排几千字的长文。
 
-### 4.3 第 136–151 行：半透明面板的正确画法
+### 4.3 第 248–263 行：半透明面板的正确画法
 
 ```python
 def draw_panel(target, rect, *, color=COLOR_UI_PANEL, alpha=236,
@@ -299,11 +304,11 @@ pygame.draw.rect(target, (*COLOR_UI_PANEL, 236), rect)   # 错
 
 因为 `target`（屏幕）通常没有 per-pixel alpha。`pygame.draw` 遇到 alpha 分量时，要么忽略它画成不透明，要么写入一个不会被混合的 alpha 值。你不会得到“透出背后地图”的效果。
 
-**关键点**：透明度是在“离屏 Surface 的像素”上，混合发生在最后 `blit` 的那一刻。面板内部的立绘和文字是在面板画完之后、直接画到 `target` 上的（`draw` 里第 438 行起画立绘，第 458 行起画名字/住处/徽章/正文），所以文字不透明、清晰，立绘也只在自己的透明像素处露出下面的面板。
+**关键点**：透明度是在“离屏 Surface 的像素”上，混合发生在最后 `blit` 的那一刻。面板内部的立绘和文字是在面板画完之后、直接画到 `target` 上的（`draw` 里第 580 行起画立绘，第 613 行起画名字/住处/徽章/正文），所以文字不透明、清晰，立绘也只在自己的透明像素处露出下面的面板。
 
 `alpha` 的使用值：对话框 236（默认）、HUD 214、底部操作提示 190、靠近 NPC 提示 226、历史面板 246、自由输入框 252。越大越不透明。
 
-### 4.4 第 154–174 行：键帽
+### 4.4 第 266–286 行：键帽
 
 ```python
 def draw_keycap(target, x, y, label, *, size=24, active=False) -> None:
@@ -323,7 +328,7 @@ def draw_keycap(target, x, y, label, *, size=24, active=False) -> None:
 
 这个函数很小，却是“UI 一致性”的关键：所有按键提示长得一样，玩家不用重新学习。
 
-### 4.5 第 177–197 行：`DialogueState` 的 11 个字段
+### 4.5 第 289–309 行：`DialogueState` 的 11 个字段
 
 ```python
 @dataclass
@@ -367,12 +372,12 @@ class DialogueState:
 
 - `text == ""` 时 `0 < 0` 为假，`typing` 是 `False`。但此时通常 `pending=True`，调用方会先判断 `pending`。
 - `open` 直接把 `visible_chars` 设成 `len(greeting)`，所以招呼语永远不是“打字中”。
-- 输入框打开时 `pending` 必为 `False` 且 `typing` 必为 `False`（`open_input` 第 250 行会检查），`update` 仍会跑，但 `visible_chars` 已经是 `len(text)`，不会变化。
+- 输入框打开时 `pending` 必为 `False` 且 `typing` 必为 `False`（`open_input` 第 372 行会检查），`update` 仍会跑，但 `visible_chars` 已经是 `len(text)`，不会变化。
 - `DialogueState` 是可变 dataclass，`==` 会比较全部 11 个字段；本作没有拿它做相等判断。
 
-### 4.6 第 231–289 行：六个状态切换
+### 4.6 第 353–411 行：六个状态切换
 
-#### `open`（231–241 行）
+#### `open`（353–363 行）
 
 ```python
 def open(self, npc: NPC, greeting: str) -> None:
@@ -390,7 +395,7 @@ def open(self, npc: NPC, greeting: str) -> None:
 
 **招呼语不打字。** 玩家按 E 的目的是“我要说话”，如果还要等 1 秒看 NPC 慢慢说完“你来啦”，会很烦。直接把 `visible_chars` 拉满，选项立刻可用。先调 `_end_input()` 是防御：正常流程上一个对话关闭时已经关过输入法，但如果以后有人绕过 `close()` 直接重新 `open()`，也不会把输入法留在开着状态（此时 `self.state` 还是旧的，`_end_input()` 能正确调用 `disable_ime()`）。
 
-#### `close`（243–246 行）
+#### `close`（365–368 行）
 
 ```python
 def close(self) -> None:
@@ -401,7 +406,7 @@ def close(self) -> None:
 
 `_end_input()` 在 `state = None` 之前调用，保证先 `disable_ime()`，再把 `input_active` 等清空。`state` 置 `None` 很重要：后台线程可能还在跑，等它回来时 `World._drain_replies` 会看到 `state is None` 并丢弃结果（`world.py:221-224`），不会把回复贴到一个已经关掉的框上。
 
-#### `open_input`（248–259 行）
+#### `open_input`（370–381 行）
 
 ```python
 def open_input(self) -> None:
@@ -420,7 +425,7 @@ def open_input(self) -> None:
 
 进入输入模式时把 `input_active` 设为 `True`，清空上一轮草稿和拼写。三道守卫（`state is None` / `pending` / `typing`）让你即使绕过 `handle_key` 直接调用它，也不会在等待或打字机播放中强行开输入框。`place → enable → place` 的顺序在前一篇详细讲过：先告诉 SDL 位置、再允许文本输入、再补一次位置。
 
-#### `_end_input`（261–269 行）
+#### `_end_input`（383–391 行）
 
 ```python
 def _end_input(self) -> None:
@@ -436,7 +441,7 @@ def _end_input(self) -> None:
 
 只有 `input_active` 为真时才调用 `disable_ime()`，所以重复调用安全，不会在普通模式下误关别的东西。`open` / `close` / `set_pending` 都调用它，于是“离开输入状态”只有这一个出口。
 
-#### `set_pending`（271–279 行）
+#### `set_pending`（393–401 行）
 
 ```python
 def set_pending(self, player_text: str) -> None:
@@ -454,7 +459,7 @@ def set_pending(self, player_text: str) -> None:
 
 注意它**没有清 `via_api/reason`**。上一轮的“DeepSeek/本地模板”徽章会短暂保留，但 `pending` 分支会覆盖徽章文字为“思考中…”，所以看不出来。等 `set_reply` 写入新值就彻底更新了。
 
-#### `set_reply`（281–289 行）
+#### `set_reply`（403–411 行）
 
 ```python
 def set_reply(self, text: str, *, via_api: bool, reason: str) -> None:
@@ -470,7 +475,7 @@ def set_reply(self, text: str, *, via_api: bool, reason: str) -> None:
 
 收到回复：写入正文，退出等待，**把 `elapsed` 和 `visible_chars` 清零**，于是这句话从头开始打字。如果忘了重置，新回复可能一上来就显示大半句。
 
-### 4.7 第 295–304 行：打字机按时间
+### 4.7 第 417–426 行：打字机按时间
 
 ```python
 def update(self, dt: float) -> None:
@@ -483,17 +488,17 @@ def update(self, dt: float) -> None:
     )
 ```
 
-`CHARS_PER_SECOND = 40`（第 210 行）。一秒 40 字，60 FPS 下每帧约 0.67 个字，所以实际是“每 1~2 帧多显示一个字”。
+`CHARS_PER_SECOND = 40`（第 322 行）。一秒 40 字，60 FPS 下每帧约 0.67 个字，所以实际是“每 1~2 帧多显示一个字”。
 
 `min(len(text), ...)` 防止超出；`int(...)` 向下取整，所以 `elapsed=0.01` 时还是 0 个字。
 
 **`pending` 时不推进**：正文是空的，推进也没意义；而且等待时间可能好几秒，不应该算进打字进度。
 
-`draw` 里“思考中”的三个点用的是 `pygame.time.get_ticks()`（第 504 行），不是 `elapsed`。所以即使 `update` 在 pending 时早退，点仍然会动——这是故意的。输入框里闪烁的光标也用的是 `get_ticks()`（第 644 行），不需要 `update` 做额外的事。
+`draw` 里“思考中”的三个点用的是 `pygame.time.get_ticks()`（第 672 行），不是 `elapsed`。所以即使 `update` 在 pending 时早退，点仍然会动——这是故意的。输入框里闪烁的光标也用的是 `get_ticks()`（第 818 行），不需要 `update` 做额外的事。
 
-### 4.8 第 306–365 行：事件入口与按键协议
+### 4.8 第 428–487 行：事件入口与按键协议
 
-#### `handle_event`（306–325 行）
+#### `handle_event`（428–447 行）
 
 ```python
 def handle_event(self, event: pygame.event.Event) -> tuple[str, int | str] | None:
@@ -520,7 +525,7 @@ def handle_event(self, event: pygame.event.Event) -> tuple[str, int | str] | Non
 
 为什么保留 `handle_key` 作为独立方法？因为测试和教程里可以直接传 `pygame.K_*` 键值，不需要构造完整事件；`handle_event` 只是把 pygame 事件翻译成按键或文字操作。
 
-#### `handle_key`（327–365 行）
+#### `handle_key`（449–487 行）
 
 ```python
 def handle_key(self, key: int) -> tuple[str, int | str] | None:
@@ -587,9 +592,9 @@ elif kind == "say" and isinstance(payload, str):
 
 三种动作都由 `World` 执行副作用，UI 仍然只表达意图。
 
-### 4.9 第 371–423 行：输入模式下的编辑与提交
+### 4.9 第 493–545 行：输入模式下的编辑与提交
 
-#### `_append_text`（371–382 行）
+#### `_append_text`（493–504 行）
 
 ```python
 def _append_text(self, text: str) -> None:
@@ -611,7 +616,7 @@ def _append_text(self, text: str) -> None:
 - 逐字追加，达到 `MAX_INPUT_CHARS`（80）就 `break`，不会先拼出超长字符串再截断，也不会把超长草稿送给 DeepSeek 浪费 token。
 - 注意：`TEXTINPUT` 一次可能带多个字符（例如粘贴或输入法一次上屏一个词组），这里会逐个处理，到 80 个停止。
 
-#### `_set_composition`（384–392 行）
+#### `_set_composition`（506–514 行）
 
 ```python
 def _set_composition(self, text: str) -> None:
@@ -626,7 +631,7 @@ def _set_composition(self, text: str) -> None:
 
 只保存拼写预览，同样过滤控制字符。它不修改 `input_text`，也不计入 80 字上限；绘制时会以强调色接在已上屏文字后面。
 
-#### `_handle_input_key`（394–423 行）
+#### `_handle_input_key`（516–545 行）
 
 ```python
 def _handle_input_key(self, key: int) -> tuple[str, int | str] | None:
@@ -670,7 +675,9 @@ def _handle_input_key(self, key: int) -> tuple[str, int | str] | None:
 
 这保证玩家不会想取消拼音却把对话关了，也不会把还没选词的半成品 `hello` + 拼写中的 `ni` 发送出去。
 
-### 4.10 第 429–568 行：对话框的布局
+### 4.10 第 551–742 行：对话框的布局
+
+`draw()` 的 docstring 先用教学注解总结了从底到顶的五步绘制顺序：半透明面板 → 立绘/回退头像 → 标题区（名字、住处、来源徽章、原因提示）→ 玩家回声与正文/等待动画 → 底部选项或输入框；并点明两个基准变量——`content_left`（文字区左边界，随立绘右缘移动）和 `option_top`（选项区上沿，立绘底边和正文底边都从它往上留 6px）。
 
 先看骨架（640 高的窗口，960 宽）。左侧是大立绘，正文、名字和住处都从立绘右缘之后开始：
 
@@ -690,7 +697,7 @@ panel_rect() = (30, 280, 900, 334)         # y = 640 - 360, bottom = 614
 └──────────────────────────────────────────────────────────┘ y=614
 ```
 
-**面板**（220–223、434–436 行）：
+**面板**（332–345、575–578 行）：
 
 ```python
 @staticmethod
@@ -701,9 +708,9 @@ def panel_rect() -> pygame.Rect:
 
 旧版是 `Rect(30, 314, 900, 300)`；现在底部仍然停在 y=614（给底部留 26 像素），但顶部上移 34 像素、高度加到 334，用来容纳第三行“自由输入”入口。`panel_rect()` 做成静态方法，是为了让绘制和 `input_rect()` 共用同一份布局计算，不再在多个地方写死坐标。
 
-`option_top = panel_rect.bottom - 112`（435 行）是所有底部区域的基准线：960×640 下等于 502。它同时给立绘定了底边：**`portrait_rect.bottom = option_top - 6`**，也就是 496。
+`option_top = panel_rect.bottom - 112`（577 行）是所有底部区域的基准线：960×640 下等于 502。它同时给立绘定了底边：**`portrait_rect.bottom = option_top - 6`**，也就是 496。
 
-**立绘与回退头像**（438–456 行）：
+**立绘与回退头像**（580–611 行）：
 
 ```python
 portrait = load_portrait(state.npc.character_id)
@@ -722,12 +729,12 @@ else:
     content_left = panel_rect.x + 120
 ```
 
-- **命中立绘**：`load_portrait(character_id)`（65–87 行）从 `settings.PORTRAIT_DIR`（即 `assets/portraits/`）读 `{character_id}.png`，按 `PORTRAIT_HEIGHTS`（默认 310，`su_yao` 为 350）等比缩放，结果缓存在 `_PORTRAIT_CACHE`。绘制时只定 `left = panel.x + 14` 与 `bottom = option_top - 6`，不裁切透明边：横构图胸像（陈海生、林小满、阿木）宽约 380–400px，顶边会自然探出对话框上沿，看起来像从面板后面冒出来；苏遥是竖构图（约 246×350），同样从选项区上方站起，但不会遮住太多横向空间。
+- **命中立绘**：`load_portrait(character_id)`（95–155 行）从 `settings.PORTRAIT_DIR`（即 `assets/portraits/`）读 `{character_id}.png`，按 `PORTRAIT_HEIGHTS`（默认 310，`su_yao` 为 350）等比缩放，结果缓存在 `_PORTRAIT_CACHE`。绘制时只定 `left = panel.x + 14` 与 `bottom = option_top - 6`，不裁切透明边：横构图胸像（陈海生、林小满、阿木）宽约 380–400px，顶边会自然探出对话框上沿，看起来像从面板后面冒出来；苏遥是竖构图（约 246×350），同样从选项区上方站起，但不会遮住太多横向空间。
 - **缺图/坏图回退**：`load_portrait()` 返回 `None`（并把 `None` 也缓存住），代码走原来的 86×86 像素头像分支：`frames["down"][0]` 是 32×48 的站立帧，`subsurface((0, 0, 32, 40))` 只取上半部分——**切掉脚**，再放大到 64×80 放进框里（左右各 11、上 3、下 3）。
 
 两种分支都会产出一个 `content_left`：立绘分支是 `portrait_rect.right + 24`（陈海生约 456，苏遥约 314），回退分支是 `panel.x + 120 = 150`。后面的名字、住处、回声、正文全部用它做左边界，所以布局不会和立绘重叠。
 
-**名字 / 住处 / 徽章**（458–480 行）：
+**名字 / 住处 / 徽章**（613–640 行）：
 
 - 名字 24px 粗体，位于立绘右侧（`content_left, panel.y + 16`）。
 - 住处 15px 灰色：`f"{home_name} · {name}的地盘"`，在名字下面（`panel.y + 46`）。
@@ -735,7 +742,7 @@ else:
 
 徽章的 `topleft` 用 `panel_rect.right - badge_rect.width - 22` 算，所以文字多长都能贴右边。
 
-**正文**（482–513 行）：
+**正文**（642–685 行）：
 
 ```python
 body_font = load_font(18)
@@ -762,7 +769,7 @@ if state.player_echo:
 
 即使玩家自由输入了 80 个字，回声也只占两行，正文不会被挤没。
 
-等待时画“（某某正在想…）”，点的数量按 `get_ticks()/350 % 3` 在 1~3 之间循环（504 行）。每秒换约 2.86 次。
+等待时画“（某某正在想…）”，点的数量按 `get_ticks()/350 % 3` 在 1~3 之间循环（672 行）。每秒换约 2.86 次。
 
 正常时：
 
@@ -778,7 +785,7 @@ for line in limit_text_lines(body_font, shown, body_width, max_body_lines):
 
 `max_body_lines` 用**当前剩余高度**除以行高算出：没有回声时最多 `(496-358)//23 = 6` 行（陈海生旁约 450px 宽，每行约 25 个汉字，6 行足够放下 100 字回复）；两行回声后剩 `(496-402)//23 = 4` 行。`limit_text_lines()` 在超出行数时保留前 `max_lines` 行，并把最后一行删到加上 `…` 也不超过 `body_width`，所以长回复/中途打字时都不会压住 `option_top` 以下的选项区或立绘。
 
-**选项 / 提示 / 输入框**（515–548 行）：
+**选项 / 提示 / 输入框**（687–722 行）：
 
 ```python
 option_font = load_font(16)
@@ -817,7 +824,7 @@ else:
 
 两列两行：`index % 2` 决定左右，`index // 2` 决定上下。列间距是 `900//2 - 10 = 440`。所以 1/2 在左列，3/4 在右列。第三行 `free_y = option_top + 62`，与第二行（+31）同样间隔 31 像素；`T` 键帽高亮，后面是完整提示“自由输入文字，想聊什么都可以（Enter 也可以）”。
 
-**标题区右侧原因**（550–568 行）：只在有 `reason` 且不在等待时显示。位置按 `panel_rect.right - reason_surface.get_width() - 22` 动态右对齐，y 是 `panel_rect.y + 46`——与住处同一行、靠右，但不再写死 `- 330`，所以长时间冷却或较长的“已强制离线”文案也不会被截断，更不会和左边可变的住处文字撞上。映射：
+**标题区右侧原因**（724–742 行）：只在有 `reason` 且不在等待时显示。位置按 `panel_rect.right - reason_surface.get_width() - 22` 动态右对齐，y 是 `panel_rect.y + 46`——与住处同一行、靠右，但不再写死 `- 330`，所以长时间冷却或较长的“已强制离线”文案也不会被截断，更不会和左边可变的住处文字撞上。映射：
 
 | `reason` | 显示 |
 | --- | --- |
@@ -829,7 +836,7 @@ else:
 
 `min-interval` 只在显式设置了冷却间隔（例如 `DEEPSEEK_MIN_INTERVAL_SECONDS=600`）时才会出现；默认间隔为 0，有 Key 时每句话都是 `api`。这是给学习/排查用的：玩家能一眼看出这次到底花没花钱、为什么走了本地模板。
 
-### 4.11 第 570–654 行：自由输入框 `_draw_input_box`
+### 4.11 第 744–828 行：自由输入框 `_draw_input_box`
 
 ```python
 def _draw_input_box(self, target, panel_rect, state) -> None:
@@ -883,7 +890,7 @@ hint = (
 
 > **布局边界**：`_draw_input_box` 里两行文字的行高是 23，两行占 46 像素，从 `box.y + 10` 开始到 `box.y + 56`；底部提示在 `box.bottom - 24`（约 `box.y + 80`），中间留了余量，正常不会重叠。如果以后把 `MAX_INPUT_CHARS` 调大、又把可见行数改多，要重新核对 `box` 高度和提示位置。
 
-### 4.12 第 657–736 行：HUD 的三块 + 靠近提示
+### 4.12 第 831–910 行：HUD 的三块 + 靠近提示
 
 ```python
 title_rect = pygame.Rect(18, 16, 250, 66)                    # 左上
@@ -896,9 +903,9 @@ hint_rect = pygame.Rect(18, SCREEN_HEIGHT - 44, 540, 30)     # 左下
 - **左下**：操作提示（`"WASD / 方向键 移动     E / 空格 交谈     H 对话记录     Esc 退出"`，`alpha=190`）。只在对话框关闭时画（`if not dialogue_visible`），否则会被对话框盖住/显得拥挤。
 - **靠近 NPC**：底部中间浮一个“按 E 和 某某 交谈”的面板，宽度按文字宽度算（`+90` 给键帽和边距），自动居中，`alpha=226`。同样只在对话框关闭时出现。
 
-HUD 的 `__init__`（660–664 行）预加载四个字体（26 粗体/14/16/15）；`draw` 不接收 `dt`，也不保存游戏状态。它的 `draw` 是一组纯查询 + 绘制：给什么画什么。
+HUD 的 `__init__`（834–838 行）预加载四个字体（26 粗体/14/16/15）；`draw` 不接收 `dt`，也不保存游戏状态。它的 `draw` 是一组纯查询 + 绘制：给什么画什么。
 
-### 4.13 第 739–829 行：历史记录的遮罩与分页
+### 4.13 第 913–1003 行：历史记录的遮罩与分页
 
 ```python
 if not self.visible:
@@ -911,9 +918,9 @@ target.blit(veil, (0, 0))
 
 先铺一层深色半透明遮罩，把游戏画面压暗，突出面板。**这也是“必须先建 SRCALPHA Surface”的另一个例子**：`fill` 到带 alpha 的 Surface 上，再 `blit`，才能混合。
 
-面板是 `Rect(90, 60, SCREEN_WIDTH - 180, SCREEN_HEIGHT - 120)`，即 `Rect(90, 60, 780, 520)`，四周各留 60/90。`__init__`（744–749 行）预加载 24 粗体、14、17 三个字体并设 `offset=0`；`toggle`（751–753 行）翻转可见并回到 `offset=0`。
+面板是 `Rect(90, 60, SCREEN_WIDTH - 180, SCREEN_HEIGHT - 120)`，即 `Rect(90, 60, 780, 520)`，四周各留 60/90。`__init__`（918–923 行）预加载 24 粗体、14、17 三个字体并设 `offset=0`；`toggle`（925–927 行）翻转可见并回到 `offset=0`。
 
-分页核心（794–799 行）：
+分页核心（968–973 行）：
 
 ```python
 PAGE_SIZE = 5
@@ -939,7 +946,7 @@ self.offset = min(self.offset, max(0, len(events) - 1))
 
 但顺序有个小问题：钳制发生在 `end/start` 计算**之后**。如果 `offset` 因为同一帧内连按多次 ↓（或外部代码直接赋值）而大于 `len(events)`，这一帧会算出 `end=0, start=0`，画出空列表和“显示 1-0 / 共 N 条”，下一帧才恢复。正常手速很难触发，但按键事件在 `World` 里是逐帧批处理的，理论上按得够快就能撞上。
 
-**条目绘制**（801–820 行）：
+**条目绘制**（975–994 行）：
 
 ```python
 y = panel.y + 66
@@ -961,7 +968,7 @@ for event in visible:
 
 > **布局边界**：`PAGE_SIZE=5`、每条最多 3 行时，5 条大约需要 `5 × (22 + 3×22 + 8) = 480` 像素；而面板从 `y=126` 到 footer 之前只有约 `550-126=424` 像素。如果 5 条回复都很长，最后一条会压到下方的“显示 x-y / 共 N 条”上。这是分页常数和行数上限没有联动的结果。
 
-### 4.14 第 832–851 行：两个小翻译器
+### 4.14 第 1006–1025 行：两个小翻译器
 
 ```python
 def _format_time(value: str) -> str:
@@ -990,7 +997,7 @@ def _reason_label(reason: str) -> str:
     }.get(reason, reason)
 ```
 
-`api-error: timeout` 这类带后缀的原因用 `startswith` 统一处理；未知原因原样显示。`engine.last_reason` 初始是 `"idle"`（`dialogue_engine.py:124`），所以刚进游戏右上角显示“最近：还没有对话”。
+`api-error: timeout` 这类带后缀的原因用 `startswith` 统一处理；未知原因原样显示。`engine.last_reason` 初始是 `"idle"`（`dialogue_engine.py:139`），所以刚进游戏右上角显示“最近：还没有对话”。
 
 ### 4.15 八个常见坑
 

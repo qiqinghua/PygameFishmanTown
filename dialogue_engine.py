@@ -24,6 +24,17 @@
 World 会开一个后台线程调用 `say()`，主循环继续画"对方正在想…"。
 同一个引擎同一时间只处理一轮对话（`self._lock`），避免连点选项时
 同时发两个请求、烧两份 token。
+
+教学注解：锁 ≠ 冷却
+-------------------
+- `self._lock` 只保证"串行"：两个线程同时调用 say() 时，第二个会等第一个
+  释放锁后再继续，不会同时发两个 HTTP 请求。
+- 但"第二个要不要真的再发一次"由 `_api_allowed()` 决定：
+  默认 `min_interval_seconds = 0` → 第二个也会真实调用；
+  显式设成 600 → 第二个看到 `now - last < 600`，返回 `min-interval` 走本地模板。
+- UI 层的 `_pending` 则是第三道防抖：正在等待回复时直接忽略新的按键。
+
+所以默认配置下的防连点主要靠 UI 的 `_pending`；想靠引擎省钱，就显式设冷却。
 """
 
 from __future__ import annotations
@@ -105,7 +116,11 @@ class DialogueEngine:
         self.log_path = Path(log_path)
         self.state_path = Path(state_path)
         self.history_limit = max(1, int(history_limit))
-        # max 将冷却间隔限制为非负数；None 表示使用配置值，0 允许不等待。
+        # 冷却间隔的三层优先级：显式参数 > config > 默认值。
+        # 教学注解：这里的 `if min_interval_seconds is None` 不能用 `or` 代替！
+        # 如果写成 `min_interval_seconds or self.config.min_interval_seconds`，
+        # 传入 0（"明确要求不冷却"）会被当成假值，错误地回退到 config。
+        # 必须用 `is None` 区分"没传"和"传了 0"。max(0, ...) 再把负数钳成 0。
         self.min_interval_seconds = max(
             0,
             int(
@@ -228,13 +243,32 @@ class DialogueEngine:
     # ------------------------------------------------------------------
 
     def _api_allowed(self, character: Character) -> tuple[bool, str]:
-        """返回 (是否允许, 原因)。原因会显示在 HUD 上，方便你确认没乱花钱。"""
+        """返回 (是否允许, 原因)。原因会显示在 HUD 上，方便你确认没乱花钱。
+
+        教学注解：这是"成本闸门"的核心，按从上到下的顺序短路判断。
+        ------------------------------------------------
+        1. `force_offline`：玩家/测试强制离线 → offline-forced；
+        2. 没有 api_key → no-api-key；
+        3. 冷却：`last` 存在且 `now - last < min_interval_seconds`
+           → min-interval；
+        4. 以上都没有命中 → api，允许真实调用。
+
+        为什么返回 `(bool, str)` 而不是只返回 bool？
+        因为 UI 需要知道"为什么走了本地模板"来显示原因，测试也需要断言
+        具体命中了哪一条规则；只返回 bool 会丢失诊断信息。
+
+        边界：当 `min_interval_seconds == 0` 时，`now - last < 0` 恒为假
+        （正常时钟单调不减），所以第 3 条永远不会命中——这就是"默认不冷却"。
+        冷却按角色 id 分别计算：陈海生冷却中，不妨碍和苏遥真实调用。
+        """
         if self.force_offline:
             return False, "offline-forced"
         if not self.config.api_key:
             return False, "no-api-key"
 
         # 冷却按角色 id 分别计算；clock 返回 Unix 时间戳，单位为秒。
+        # 教学注解：`last` 可能不存在（从没调用过），所以先判 `is not None`；
+        # 不要用 `last or 0`——时间戳 0 是合法值，会被误当成"没有记录"。
         last = self._last_api_at.get(character.id)
         now = self.clock()
         if last is not None and now - last < self.min_interval_seconds:
@@ -242,7 +276,12 @@ class DialogueEngine:
         return True, "api"
 
     def cooldown_remaining(self, character_id: str) -> int:
-        """给 UI 用：距离这个角色下次可以真实调用还有几秒。"""
+        """给 UI 用：距离这个角色下次可以真实调用还有几秒。
+
+        返回值是 `int` 秒数：还剩 12.7 秒时返回 12（向下取整），
+        没有记录、已经冷却完或默认 `min_interval_seconds == 0` 时返回 0。
+        教学注解：`max(0, ...)` 防止时钟被测试调快/系统时间回拨时出现负数。
+        """
         last = self._last_api_at.get(character_id)
         if last is None:
             return 0
